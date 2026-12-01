@@ -41,6 +41,7 @@ const player = {
 const foods = [];
 const npcs = [];
 const jellies = [];   // hazard, not lethal
+const starfish = [];  // bonus stars the player can eat (see STAR_MEAL)
 const birds = [];     // seagulls over the water
 const feathers = [];  // from an eaten gull: tumble down, float on the water, fade
 const particles = [];

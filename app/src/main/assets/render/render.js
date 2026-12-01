@@ -58,10 +58,10 @@ function createRenderer(canvas) {
   let radarT = 0;
 
   // The current frame's state, unpacked so the drawing code below can use it by name
-  let player, foods, npcs, jellies, birds, feathers, drops, foams, particles, bubbles, playing, radar;
+  let player, foods, npcs, jellies, starfish, birds, feathers, drops, foams, particles, bubbles, playing, radar;
   let worldToScreen, currentZoom, depthFrac, stageIndexForR, chompOpen;
   function bindView(v) {
-    ({ player, foods, npcs, jellies, birds, feathers, drops, foams, particles, bubbles, playing, radar,
+    ({ player, foods, npcs, jellies, starfish, birds, feathers, drops, foams, particles, bubbles, playing, radar,
       worldToScreen, currentZoom, depthFrac, stageIndexForR, chompOpen } = v);
   }
 
@@ -90,7 +90,7 @@ function createRenderer(canvas) {
     ctx.closePath();
   }
 
-  function drawFish(sx, sy, r, heading, color, z, outline, wagPhase, chomp = 0) {
+  function drawFish(sx, sy, r, heading, color, z, outline, wagPhase, chomp = 0, stretch = 1, decor = null) {
     const wag = Math.sin(wagPhase) * 0.22;
     // Near vertical the fish rolls about its long axis, turning its back to the viewer (the same whether it turns
     // over the top or the bottom), and comes out mirrored so the belly stays down. rc/rs = cos/sin of the roll angle:
@@ -106,7 +106,7 @@ function createRenderer(canvas) {
     ctx.save();
     ctx.translate(sx, sy);
     ctx.rotate(heading);
-    ctx.scale(z, roll < 0 ? -z : z);
+    ctx.scale(z * stretch, roll < 0 ? -z : z);
 
     // dorsal fin: flat, in the fish's midplane; the fins ripple with the swim stroke, lagging a little behind the tail
     const dorsal = Math.sin(wagPhase - 0.8);
@@ -230,6 +230,15 @@ function createRenderer(canvas) {
       ctx.fill();
       ctx.restore();
     }
+
+    // species markings (data/species.js), clipped to the body outline
+    if (decor) {
+      ctx.save();
+      fishBodyPath(r, wag, Math.max(rc, 0.1) / bodyK);
+      ctx.clip();
+      drawSpeciesDecor(ctx, r, decor);
+      ctx.restore();
+    }
     ctx.restore();
 
     // soft gloss along the back
@@ -262,6 +271,67 @@ function createRenderer(canvas) {
     pectoral(1, 1);
     eye(1, 1);
 
+    ctx.restore();
+  }
+
+  // Stingray: a flat diamond with breathing wings and a long whip tail — a different body plan from
+  // the generic fish, so it gets its own drawing instead of a decor. The hit shape stays the generic
+  // fish circles (the wings are thin), so the eating rules don't change.
+  function drawRay(sx, sy, r, heading, color, z, outline, wagPhase) {
+    const flap = Math.sin(wagPhase);
+    ctx.save();
+    ctx.translate(sx, sy);
+    ctx.rotate(heading);
+    ctx.scale(z, z);
+    // whip tail, trailing behind with a slow wave
+    ctx.strokeStyle = shade(color, -0.25);
+    ctx.lineWidth = Math.max(1, r * 0.05);
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(-0.85 * r, 0);
+    ctx.quadraticCurveTo(-1.5 * r, flap * 0.22 * r, -2.2 * r, -flap * 0.12 * r);
+    ctx.stroke();
+    // wings: a wide diamond; the tips spread and close with the stroke
+    if (gfx.flat) {
+      ctx.fillStyle = color;
+    } else {
+      const g = ctx.createLinearGradient(0, -1.5 * r, 0, 1.5 * r);
+      g.addColorStop(0, shade(color, -0.25));
+      g.addColorStop(0.5, color);
+      g.addColorStop(1, shade(color, 0.45));
+      ctx.fillStyle = g;
+    }
+    ctx.beginPath();
+    ctx.moveTo(1.05 * r, 0);
+    ctx.quadraticCurveTo(0.5 * r, -1.0 * r, 0.05 * r, -1.45 * r - flap * 0.12 * r);
+    ctx.quadraticCurveTo(-0.5 * r, -0.75 * r, -0.9 * r, 0);
+    ctx.quadraticCurveTo(-0.5 * r, 0.75 * r, 0.05 * r, 1.45 * r + flap * 0.12 * r);
+    ctx.quadraticCurveTo(0.5 * r, 1.0 * r, 1.05 * r, 0);
+    ctx.closePath();
+    ctx.fill();
+    if (outline) {
+      ctx.strokeStyle = outline;
+      ctx.lineWidth = clamp(2.5 / z, 1, 6) / 1.5;
+      ctx.stroke();
+    }
+    // eye on top of the snout, gill slits underneath
+    const eyeR = Math.max(1.2, r * 0.09);
+    ctx.fillStyle = '#fff';
+    ctx.beginPath();
+    ctx.arc(0.58 * r, -0.16 * r, eyeR, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#10202b';
+    ctx.beginPath();
+    ctx.arc(0.6 * r, -0.16 * r, eyeR * 0.6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(0,0,0,0.3)';
+    ctx.lineWidth = Math.max(0.7, r * 0.03);
+    for (const gx of [0.3, 0.18, 0.06]) {
+      ctx.beginPath();
+      ctx.moveTo(gx * r, 0.25 * r);
+      ctx.lineTo((gx - 0.04) * r, 0.5 * r);
+      ctx.stroke();
+    }
     ctx.restore();
   }
 
@@ -337,19 +407,49 @@ function createRenderer(canvas) {
       ctx.fill();
     }
 
+    // starfish bonuses: five-pointed stars, slowly turning
+    for (const s of starfish) {
+      const p = worldToScreen(s.x, s.y);
+      if (p.x < -30 || p.x > W + 30 || p.y < -30 || p.y > H + 30) continue;
+      const R = s.r * z;
+      ctx.save();
+      ctx.translate(p.x, p.y);
+      ctx.rotate(s.bob * 0.5);
+      ctx.beginPath();
+      for (let k = 0; k < 10; k++) {
+        const a = -Math.PI / 2 + k * Math.PI / 5;
+        const rad = k % 2 === 0 ? R : R * 0.45;
+        const px = Math.cos(a) * rad, py = Math.sin(a) * rad;
+        if (k === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      ctx.fillStyle = s.color;
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(120,40,20,0.45)';
+      ctx.lineWidth = Math.max(1, 1.2 * z);
+      ctx.stroke();
+      ctx.fillStyle = 'rgba(255,255,255,0.7)';
+      ctx.beginPath();
+      ctx.arc(0, 0, R * 0.18, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
     for (const j of jellies) drawJelly(j, z, df);
     for (const b of birds) drawBird(b, z);
 
-    // npc fish, with danger/prey outline for readability
+    // npc fish, with danger/prey outline for readability; each fish draws its own species
     for (const n of npcs) {
       const p = worldToScreen(n.x, n.y);
       const rr = n.r * z * 2;
       if (p.x < -rr || p.x > W + rr || p.y < -rr || p.y > H + rr) continue;
-      const color = STAGES[stageIndexForR(n.r)].color;
+      const sp = n.species || SPECIES_BY_ID.fish;
+      const color = sp.color || STAGES[stageIndexForR(n.r)].color;
       let outline = 'rgba(255,255,255,0.35)';
       if (player.r > n.r * EAT_MARGIN) outline = '#69f0ae';
       else if (n.r > player.r * EAT_MARGIN) outline = '#ff5252';
-      drawFish(p.x, p.y, n.r, n.heading, color, z, outline, n.wagPhase, chompOpen(n));
+      if (sp.shape === 'ray') drawRay(p.x, p.y, n.r, n.heading, color, z, outline, n.wagPhase);
+      else drawFish(p.x, p.y, n.r, n.heading, color, z, outline, n.wagPhase, chompOpen(n), sp.stretch || 1, sp.decor || null);
     }
 
     // player

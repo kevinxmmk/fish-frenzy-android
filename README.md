@@ -20,6 +20,19 @@ Feeding Frenzy kami sebelumnya.
 - **Tombol/menu responsif sentuhan** (pola `bindTap` dari port sebelumnya):
   tombol controller dan tombol menu game bereaksi di `touchend`, bukan
   menunggu `click`.
+- **Variasi spesies ikan** (`assets/data/species.js`): ikan tidak lagi satu
+  bentuk dengan warna per tier ukuran saja. Ada 10 spesies yang digambar
+  via kode canvas (tanpa file gambar): **Sardine** (perak-biru, cepat),
+  **Clownfish** (oranye bergaris putih), **Pufferfish** (buntal kuning
+  berduri, lambat), **Angelfish** (ungu-oranye), **Parrotfish** (hijau
+  tosca), **Tuna** (tongkol biru-baja, tercepat), **Stingray** (pari,
+  sayap lebar + ekor cambuk), **Shark** (hiu abu-abu, insang + perut
+  putih), **Orca** (paus pembunuh hitam-putih), plus ikan generik klasik.
+  Tiap spesies punya kelas ukuran, kecepatan, dan bobot spawn sendiri;
+  4 ikan showcase (hiu, orca, pari, tongkol) selalu ada sejak awal run.
+  **Bintang laut** jadi bonus yang bisa dimakan (+pertumbuhan besar).
+  Aturan rantai makanan tidak berubah: hanya yang lebih kecil yang bisa
+  dimakan, yang lebih besar tetap berbahaya; ubur-ubur tetap hazard.
 - **Offline penuh**: game ini memang tanpa dependensi eksternal (tanpa CDN,
   tanpa file gambar/suara — grafik digambar canvas, suara disintesis Web
   Audio). Yang dibuang dari folder game asli: `docs/` (4,5 MB),

@@ -87,20 +87,15 @@ function heavyTailNormal() {
   if (Math.random() < TAIL_SHARE) while (Math.abs(z) <= 1) z = randNormal();
   return z;
 }
-function spawnNpc() {
-  const R = spawnRadius();
-  // the size depends on depth, so probe a spot first, then push it out far enough that
-  // even the tail of a huge fish can't pop into view
-  const probe = spawnPointAround(offscreenDist(0), R, 0);
-  const r = pickNpcRadius(probe.y);
-  const minD = offscreenDist(r * FISH_EXTENT);
-  const { x, y } = spawnPointAround(minD, Math.max(R, minD), npcSurfaceMargin(r));
-  const heading = rand(0, Math.PI * 2);
-  npcs.push({
+// One NPC object. `species` is its look and swim tuning (see data/species.js); it stays fixed
+// while the fish grows, so a clownfish never morphs into a shark mid-swim.
+function makeNpc(x, y, r, species) {
+  return {
     x, y,
     r,
-    heading,
-    wanderTarget: heading,
+    species,
+    heading: rand(0, Math.PI * 2),
+    wanderTarget: 0,
     wanderTimer: rand(0.5, 2),
     mode: 'wander',
     air: null,
@@ -120,7 +115,31 @@ function spawnNpc() {
     dashing: false,
     boostCooldown: 0,      // seconds until the spent tank comes back full
     speedVar: rand(1 - NPC_SPEED_SPREAD, 1 + NPC_SPEED_SPREAD)  // each fish is a little faster or slower
-  });
+  };
+}
+function spawnNpc() {
+  const R = spawnRadius();
+  // the size depends on depth, so probe a spot first, then push it out far enough that
+  // even the tail of a huge fish can't pop into view
+  const probe = spawnPointAround(offscreenDist(0), R, 0);
+  const r = pickNpcRadius(probe.y);
+  const minD = offscreenDist(r * FISH_EXTENT);
+  const { x, y } = spawnPointAround(minD, Math.max(R, minD), npcSurfaceMargin(r));
+  const n = makeNpc(x, y, r, pickSpecies(r));
+  n.wanderTarget = n.heading;
+  npcs.push(n);
+}
+
+// A guaranteed showcase fish of one species, so the variety is visible from the first seconds of a
+// run instead of only once the player has grown big enough to meet big rivals. Spawned off-screen
+// like any other NPC, and counted as one of the run's NPCs (resetWorld spawns fewer regular ones).
+function spawnShowcaseNpc(r, speciesId) {
+  const sp = SPECIES_BY_ID[speciesId] || SPECIES_BY_ID.fish;
+  const minD = offscreenDist(r * FISH_EXTENT);
+  const { x, y } = spawnPointAround(minD, Math.max(spawnRadius(), minD), npcSurfaceMargin(r));
+  const n = makeNpc(x, y, r, sp);
+  n.wanderTarget = n.heading;
+  npcs.push(n);
 }
 
 // ---------- Jellyfish ----------
@@ -143,18 +162,47 @@ function spawnJelly() {
   jellies.push(j);
 }
 
-// ---------- The whole sea ----------
+// ---------- Starfish (bonus) ----------
+function starfishCount() { return Math.round(STAR_COUNT * screenMul()); }
+function spawnStarfish() {
+  const R = spawnRadius();
+  const { x, y } = spawnPointAround(0, R, 60);
+  starfish.push({
+    x, y,
+    r: rand(STAR_R_MIN, STAR_R_MAX),
+    bob: rand(0, Math.PI * 2),
+    drift: rand(-STAR_DRIFT, STAR_DRIFT),
+    color: STAR_COLORS[Math.floor(Math.random() * STAR_COLORS.length)]
+  });
+}
+function updateStarfish(dt) {
+  for (const s of starfish) {
+    s.bob += dt * 0.4;
+    s.x += s.drift * dt;  // x is unbounded in the infinite sea; only y is clamped
+    s.y = clamp(s.y + Math.sin(s.bob) * 2 * dt, SURFACE_Y + 40, FLOOR_Y - 10);
+  }
+}
 function resetWorld() {
   foods.length = 0;
   npcs.length = 0;
   jellies.length = 0;
+  starfish.length = 0;
   birds.length = 0;
   const fc = foodCount();
   for (let i = 0; i < fc; i++) spawnFood();
   const nc = npcCount();
-  for (let i = 0; i < nc; i++) spawnNpc();
+  // four of the NPCs are guaranteed showcase species, so a shark, an orca, a ray and a tuna are
+  // already out there on the first screen of a run
+  const showcase = Math.min(4, nc);
+  for (let i = 0; i < nc - showcase; i++) spawnNpc();
+  spawnShowcaseNpc(200, 'shark');
+  spawnShowcaseNpc(320, 'orca');
+  spawnShowcaseNpc(160, 'ray');
+  spawnShowcaseNpc(90, 'tuna');
   const jc = jellyCount();
   for (let i = 0; i < jc; i++) spawnJelly();
+  const sc = starfishCount();
+  for (let i = 0; i < sc; i++) spawnStarfish();
   for (let i = 0; i < BIRD_COUNT; i++) spawnBird(true);
 }
 
@@ -189,4 +237,7 @@ function updatePopulation() {
   while (npcs.length < npcCount()) spawnNpc();
   const jc = jellyCount();
   while (jellies.length < jc) spawnJelly();
+  const foodCullStar = Math.max(cullDist(), offscreenDist(10) + 300);
+  for (let i = starfish.length - 1; i >= 0; i--) if (dist(player.x, player.y, starfish[i].x, starfish[i].y) > foodCullStar) starfish.splice(i, 1);
+  while (starfish.length < starfishCount()) spawnStarfish();
 }

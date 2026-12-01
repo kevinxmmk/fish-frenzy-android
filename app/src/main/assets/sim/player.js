@@ -80,6 +80,17 @@ function playerCollisions(dt) {
     }
   }
 
+  // Player eats starfish (bonus): a solid growth meal plus a faster boost regen while it is absorbed
+  for (let i = starfish.length - 1; i >= 0; i--) {
+    const s = starfish[i];
+    if (circlesHitPoint(pm, s.x, s.y, s.r)) {
+      queueGrowth(STAR_MEAL, player, false, true);
+      burst(s.x, s.y, s.color, 12, 120);
+      starfish.splice(i, 1);
+      GameEvents.emit('eat', { fish: player, what: 'starfish' });
+    }
+  }
+
   // Player vs npc: the bigger fish eats only when its mouth reaches any part of the smaller one,
   // so trailing right behind a big fish's tail is safe until it turns around
   let pc = fishCircles(player.x, player.y, player.r, player.heading);

@@ -5,7 +5,8 @@
 // nearestJelly / jellyEscapeHeading / avoidEdges. Driven by game.js every frame.
 
 // ---------- Speed and stamina ----------
-function npcSpeed(r) { return speedForR(r) * 0.9 * difficulty.npcSpeed; }
+// sp: the fish's species (its speedMul), when the caller has the whole fish; plain radii (radar) pass none
+function npcSpeed(r, sp) { return speedForR(r) * 0.9 * difficulty.npcSpeed * (sp ? sp.speedMul : 1); }
 function npcBoostMax() { return difficulty.boostMax * difficulty.npcBoost; }
 // Cruising bots stay this far below the surface (their back just under it); only leaps, chases and escapes break it
 function npcSurfaceMargin(r) { return r * 0.9 + 40; }
@@ -164,7 +165,7 @@ function updateNpc(n, dt) {
   n.heading += clamp(angDiff(desiredHeading, n.heading) * NPC_TURN_GAIN, -turnRate, turnRate) * dt;
 
   n.wagPhase += dt * (n.stunTimer > 0 ? wagRate(n.r, 1) * 3 / WAG_RATE : wagRate(n.r, speedMul));
-  const sp = npcSpeed(n.r) * n.speedVar * speedMul * (n.stunTimer > 0 ? JELLY_STUN_SLOW : 1);
+  const sp = npcSpeed(n.r, n.species) * n.speedVar * speedMul * (n.stunTimer > 0 ? JELLY_STUN_SLOW : 1);
   n.x += Math.cos(n.heading) * sp * dt;
   n.y += Math.sin(n.heading) * sp * dt;
 

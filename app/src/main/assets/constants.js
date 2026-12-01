@@ -99,7 +99,15 @@ const FOOD_R = 3.2;
 // Food is eaten on touching its glow; the renderer draws the glow at this radius
 const FOOD_AURA = 2.4;
 
-// ---------- NPC fish ----------
+// ---------- Starfish (bonus, not a hazard) ----------
+// Drifting bonus stars the player can eat for a solid growth bonus (like a fish meal). They never
+// hurt anyone and NPCs ignore them; a few are always around, from the start of a run.
+const STAR_COUNT = 4;          // how many are kept in the sea (before the screen multiplier)
+const STAR_R_MIN = 11;
+const STAR_R_MAX = 17;
+const STAR_DRIFT = 7;          // world units/s of slow sideways drift
+const STAR_MEAL = 400;         // growth area (r²) the player gains from one starfish
+const STAR_COLORS = ['#ff8a65', '#ff7043', '#f48fb1', '#ffb74d'];
 const NPC_COUNT = 24;
 const NPC_MEAL = 0.55;         // share of an eaten fish's / gull's area r² a bot grows by
 const NPC_SPEED_SPREAD = 0.03; // per-fish speed varies by up to ±3%

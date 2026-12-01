@@ -248,6 +248,7 @@
     updatePlayer(dt, turnTarget, boostHeld);
 
     updateJellies(dt);
+    updateStarfish(dt);
     for (const n of npcs) updateNpc(n, dt);
     npcsEat(dt);
     updatePopulation();
@@ -267,7 +268,7 @@
   // ---------- Rendering (render.js) ----------
   // Everything the renderer draws from; the game state changes, so it is read through a getter
   const view = {
-    player, foods, npcs, jellies, birds, feathers, drops, foams, particles, bubbles,
+    player, foods, npcs, jellies, starfish, birds, feathers, drops, foams, particles, bubbles,
     worldToScreen, currentZoom, depthFrac, stageIndexForR, chompOpen,
     get playing() { return gameState === 'playing'; },
     get radar() { return radarOn; }
