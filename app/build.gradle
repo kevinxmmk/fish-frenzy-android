@@ -1,0 +1,46 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'com.fishfrenzy.game'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'com.fishfrenzy.game'
+        minSdk 24
+        targetSdk 34
+        versionCode 1
+        versionName '1.0'
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+// Perbaikan build (pola feeding-frenzy-android 2026-12-01): AGP menarik
+// kotlin-stdlib 1.8.22 (sudah berisi kelas jdk7/jdk8) SEKALIGUS
+// kotlin-stdlib-jdk7/jdk8 1.6.21 yang lama, lalu checkDebugDuplicateClasses
+// gagal karena kelasnya dobel. Dua artifact lama itu redundan sejak Kotlin
+// 1.8, jadi di-exclude saja.
+configurations.all {
+    exclude group: 'org.jetbrains.kotlin', module: 'kotlin-stdlib-jdk7'
+    exclude group: 'org.jetbrains.kotlin', module: 'kotlin-stdlib-jdk8'
+}
+
+dependencies {
+    implementation 'androidx.appcompat:appcompat:1.6.1'
+    implementation 'androidx.core:core:1.12.0'
+    implementation 'androidx.activity:activity:1.8.2'
+    // Dipakai MainActivity untuk WebViewAssetLoader (origin https lokal).
+    implementation 'androidx.webkit:webkit:1.10.0'
+}

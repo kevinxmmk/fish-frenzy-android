@@ -1,0 +1,7 @@
+<resources>
+    <style name="Theme.FishFrenzy" parent="Theme.AppCompat.NoActionBar">
+        <item name="android:windowBackground">#04283d</item>
+        <item name="android:statusBarColor">#04283d</item>
+        <item name="android:navigationBarColor">#04283d</item>
+    </style>
+</resources>

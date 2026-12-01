@@ -1,0 +1,51 @@
+# Fish Frenzy — Android Client (WebView + Controller Xbox Virtual)
+
+Client Android untuk game **Fish Frenzy** (https://github.com/gray0072/ivan,
+folder `fish-frenzy/`, lisensi MIT © 2026 Sergey Ilyin — lihat `LICENSE`).
+Game dibungkus WebView; seluruh file game ada di `app/src/main/assets/` dan
+dimuat lewat WebViewAssetLoader. Dibangun dengan pola yang sama seperti port
+Feeding Frenzy kami sebelumnya.
+
+## Yang ditambahkan dari game aslinya
+- **Controller Xbox virtual** di layar (`assets/xbox-controller.js` +
+  `xbox-controller.css`): analog kiri + tombol A/B/X/Y ala stik Xbox.
+  - Analog: gerakkan ikan (menulis state `joystick` milik game).
+  - **A** (tahan): dash / boost. **B**: pause / lanjut. **X**: suara on/off.
+    **Y**: sembunyikan controller.
+  - Tombol **🎮** di sebelah tombol pause game menampilkan/menyembunyikan
+    controller (pilihan diingat di localStorage). Controller otomatis
+    bersembunyi saat menu / pause / game over tampil.
+  - Sentuhan di controller tidak tembus ke canvas, jadi input sentuh bawaan
+    game (joystick kiri + tahan kanan untuk dash) tetap jalan di area lain.
+- **Tombol/menu responsif sentuhan** (pola `bindTap` dari port sebelumnya):
+  tombol controller dan tombol menu game bereaksi di `touchend`, bukan
+  menunggu `click`.
+- **Offline penuh**: game ini memang tanpa dependensi eksternal (tanpa CDN,
+  tanpa file gambar/suara — grafik digambar canvas, suara disintesis Web
+  Audio). Yang dibuang dari folder game asli: `docs/` (4,5 MB),
+  `screenshot.png`, `sw.js` (service worker tidak dipakai — semua file sudah
+  lokal di assets), `tools/`, README/SPEC. Ukuran assets: ~444 KB.
+- **Landscape**: activity dipaksa `sensorLandscape`, fullscreen imersif.
+- Gameplay, level, suara, dan aturan tidak diubah.
+
+## Cara build APK (tanpa PC, lewat GitHub)
+1. Push seluruh isi folder ini ke repo `kevinxmmk/fish-frenzy-android`,
+   branch `main`.
+2. Tambahkan file workflow `.github/workflows/build.yml` lewat **web UI
+   GitHub** (file sudah disiapkan di `fish-frenzy-build.yml` — token yang
+   dipakai untuk push tidak punya scope `workflow`, jadi file ini tidak
+   bisa di-push lewat API).
+3. Buka tab **Actions** di repo → workflow **"Build Fish Frenzy Client
+   APK"** jalan otomatis → tunggu sampai selesai (hijau).
+4. Download APK dari **Artifacts → Fish-Frenzy-Client-APK**, install di HP.
+5. Main landscape: pilih difficulty, gerakkan ikan dengan analog kiri
+   (atau seret jari di setengah kiri layar seperti bawaan game), tahan **A**
+   untuk dash, **B** untuk pause.
+
+Build lokal (butuh JDK 17 + Android SDK):
+`./gradlew assembleDebug` → APK di `app/build/outputs/apk/debug/`.
+
+## Catatan
+- Bunyi dan tampilan di HP nyata belum teruji; build APK belum
+  terverifikasi sampai Actions hijau.
+- Game asli: Fish Frenzy © 2026 Sergey Ilyin, MIT — https://github.com/gray0072/ivan

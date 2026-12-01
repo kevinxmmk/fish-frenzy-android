@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Fish Frenzy</title>
+<link rel="icon" type="image/svg+xml" href="icon.svg?v=2">
+<link rel="manifest" href="manifest.webmanifest?v=1">
+<link rel="apple-touch-icon" href="apple-touch-icon.png?v=1">
+<meta name="theme-color" content="#04283d">
+<link rel="stylesheet" href="styles.css?v=12">
+<link rel="stylesheet" href="xbox-controller.css?v=1">
+</head>
+<body>
+<canvas id="game"></canvas>
+
+<div id="hud">
+  <div class="size" id="sizeText">10 g · 10 cm</div>
+  <div id="stageName">Fry</div>
+  <div class="difficulty" id="difficultyName"></div>
+</div>
+
+<div id="bars">
+  <div id="growLabel">Growth to next stage</div>
+  <div class="barBg"><div class="barFill" id="growBar"></div></div>
+  <div>Dash</div>
+  <div class="barBg"><div class="barFill" id="boostBar"></div></div>
+  <div>Depth</div>
+  <div class="barBg"><div class="barFill" id="depthBar"></div></div>
+  <div id="pauseRow">
+  <span id="fps"></span>
+  <button id="pauseBtn" aria-label="Pause" title="Pause (Esc)" hidden>
+    <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><rect x="5" y="4" width="4.5" height="16" rx="1.5"/><rect x="14.5" y="4" width="4.5" height="16" rx="1.5"/></svg>
+  </button>
+  </div>
+</div>
+
+<div id="banner"></div>
+
+<div id="overlay">
+  <div id="menu">
+    <h1>🐟 Fish Frenzy</h1>
+    <div id="about">
+      <p>You're a small fish in a boundless sea. Eat plankton and fish smaller than you, grow and climb the food chain — but watch out for anything bigger than you!</p>
+      <p><b>← →</b> — turn. <b>Ctrl</b> (or ↑) — dash (uses stamina, helps you catch prey or escape a predator). <b>Esc</b> — pause.</p>
+      <p>On phone/tablet the game goes fullscreen: drag your thumb in the <b>left half</b> of the screen like a joystick to steer, touch and hold anywhere in the <b>right half</b> to dash.</p>
+      <p>Green outline — you can eat that fish. Red outline — it will eat you. Fish eat with their mouth only, so staying behind a predator's tail is safe until it turns around. Jellyfish aren't lethal but sting and shrink you — avoid them, until you're a Shark: then you eat them.</p>
+      <p>A pulsing red glow at the edge of the screen warns of a predator just out of view — the bigger and closer it is, the brighter and faster it beats; a double arrow means it's coming for you.</p>
+      <p>Become the sea's biggest predator — the Sea King — and then grow to the maximum size!</p>
+    </div>
+    <div id="records" hidden>
+      <h2>🏆 Records</h2>
+      <table>
+        <thead><tr><th>Level</th><th>Biggest</th><th>👑 Sea King</th><th>🐋 Max size</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+    <div class="btnRow recordsRow" id="recordsRow" hidden>
+      <button class="btn secondary" id="aboutToggle">Show description</button>
+      <button class="btn secondary" id="clearRecords">Clear records</button>
+    </div>
+    <p class="choose">Choose difficulty:</p>
+    <div class="btnRow">
+      <button class="btn" data-difficulty="easy">Easy</button>
+      <button class="btn default" data-difficulty="medium">Medium</button>
+      <button class="btn" data-difficulty="hard">Hard</button>
+    </div>
+    <div class="btnRow graphicsRow">
+      <span>Graphics:</span>
+      <button class="btn toggle" data-graphics="auto">Auto</button>
+      <button class="btn toggle" data-graphics="high">High</button>
+      <button class="btn toggle" data-graphics="medium">Medium</button>
+      <button class="btn toggle" data-graphics="low">Low</button>
+      <button class="btn toggle" data-graphics="minimal">Minimal</button>
+    </div>
+    <div class="btnRow graphicsRow">
+      <span>Sound:</span>
+      <button class="btn toggle" data-sound="on">On</button>
+      <button class="btn toggle" data-sound="off">Off</button>
+    </div>
+    <div class="btnRow demoRow">
+      <button class="btn secondary" id="demoBtn">Demo</button>
+    </div>
+  </div>
+  <div id="gameOver" hidden>
+    <h1 id="gameOverTitle"></h1>
+    <p id="gameOverText"></p>
+    <div class="btnRow">
+      <button class="btn default" id="againBtn">Play Again</button>
+      <button class="btn secondary" id="menuBtn">Change Difficulty</button>
+    </div>
+  </div>
+  <div id="pausePanel" hidden>
+    <h1>⏸ Paused</h1>
+    <div class="btnRow">
+      <button class="btn default" id="resumeBtn">Continue</button>
+      <button class="btn secondary" id="pauseRestartBtn">Play Again</button>
+      <button class="btn secondary" id="pauseMenuBtn">Change Difficulty</button>
+    </div>
+    <div class="btnRow graphicsRow">
+      <span>Sound:</span>
+      <button class="btn toggle" data-sound="on">On</button>
+      <button class="btn toggle" data-sound="off">Off</button>
+    </div>
+  </div>
+  <div id="kingPanel" hidden>
+    <div class="kingCard">
+      <div class="crown" id="kingIcon">👑</div>
+      <h1 class="kingTitle" id="kingTitle">You are the Sea King!</h1>
+      <p class="kingSub" id="kingSub"></p>
+      <div class="stats">
+        <div class="stat"><span class="statLabel">Your time</span><b id="kingTime"></b></div>
+        <div class="stat"><span class="statLabel">Best (<span id="kingDiff"></span>)</span><b id="kingBest"></b></div>
+      </div>
+      <div class="record" id="kingRecord" hidden>🏆 New record!</div>
+      <div class="cheatNote" id="kingCheat" hidden>Cheats were used — this run doesn't count toward the record.</div>
+      <div class="btnRow">
+        <button class="btn default" id="continueBtn">Continue</button>
+        <button class="btn secondary" id="restartBtn">Play Again</button>
+        <button class="btn secondary" id="kingMenuBtn">Change Difficulty</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<canvas id="fx"></canvas>
+
+<script src="data/icons.js?v=1"></script>
+<script src="core/icons.js?v=1"></script>
+<script src="constants.js?v=38"></script>
+<script src="data/milestones.js?v=1"></script>
+<script src="core/utils.js?v=5"></script>
+<script src="core/events.js?v=1"></script>
+<script src="core/audio.js?v=8"></script>
+<script src="core/input.js?v=6"></script>
+<script src="core/quality.js?v=1"></script>
+<script src="core/cursor.js?v=1"></script>
+<script src="core/update.js?v=2"></script>
+<script src="sim/state.js?v=1"></script>
+<script src="sim/fish.js?v=1"></script>
+<script src="sim/camera.js?v=1"></script>
+<script src="sim/effects.js?v=2"></script>
+<script src="sim/leaps.js?v=1"></script>
+<script src="sim/jellyfish.js?v=1"></script>
+<script src="sim/gulls.js?v=1"></script>
+<script src="sim/npc.js?v=2"></script>
+<script src="sim/spawn.js?v=1"></script>
+<script src="sim/player.js?v=2"></script>
+<script src="sim/records.js?v=1"></script>
+<script src="sim/demo.js?v=5"></script>
+<script src="render/scenery.js?v=7"></script>
+<script src="render/render.js?v=10"></script>
+<script src="ui/fireworks.js?v=2"></script>
+<script src="ui/overlay.js?v=1"></script>
+<script src="ui/menu.js?v=1"></script>
+<script src="ui/dialogs.js?v=2"></script>
+<script src="ui/hud.js?v=1"></script>
+<script src="ui/sounds.js?v=1"></script>
+<script src="game.js?v=54"></script>
+<script src="xbox-controller.js?v=1"></script>
+</body>
+</html>
