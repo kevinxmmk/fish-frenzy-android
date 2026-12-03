@@ -64,7 +64,7 @@ function playerCollisions(dt) {
       } else if (hit === 'caught') {
         player.alive = false;
         player.caught = true;
-        return 'A seagull got you!';
+        return 'Seekor burung camar menangkapmu!';
       }
     }
   }
@@ -109,7 +109,7 @@ function playerCollisions(dt) {
       if (circlesOverlap([mouthCircle(n.x, n.y, n.r, n.heading)], pc)) {
         burst(player.x, player.y, '#ef5350', 24, 200);
         player.alive = false;
-        return 'You got eaten!';
+        return 'Kamu dimakan!';
       }
     }
     // similar sizes just pass each other with no effect

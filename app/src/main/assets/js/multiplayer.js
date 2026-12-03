@@ -214,7 +214,21 @@ function mpStatus(text) {
     var el = $('mpStatus');
     if (el) el.textContent = text;
 }
-function mpShow(el, show) { if (el) el.style.display = show ? '' : 'none'; }
+function mpShow(el, show) {
+    if (!el) return;
+    /* BUG (lobby tidak pernah kebuka di APK, build #3): elemen lobby /
+       papan / layar akhir memakai atribut `hidden` di index.html, dan
+       mp.css menegaskan `#mpLobby[hidden]{display:none}` (dst). Versi
+       lama hanya mengeset `el.style.display`: mengeset inline display
+       ke '' TIDAK membuka elemen itu — deklarasi inline yang kosong
+       tidak mengalahkan aturan `[hidden]`, jadi lobby tetap
+       `display:none` meski openLobby() sudah jalan sempurna (state
+       'lobby', status terisi). Perbaikan: toggle juga atribut
+       `hidden`-nya. style.display tetap dipakai untuk elemen yang
+       disembunyikan via inline style saja (#mpRoomInfo). */
+    el.hidden = !show;
+    el.style.display = show ? '' : 'none';
+}
 function store(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* abaikan */ } }
 function load(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
 
@@ -310,19 +324,39 @@ function peerClass() {
 }
 
 function openLobby() {
-    var nameInput = $('mpName');
-    var name = cleanName(nameInput ? nameInput.value : FishMP.me.name);
-    if (!name) { mpStatus('Isi dulu namamu di kolom atas.'); return; }
-    store('fishFrenzy.mpName', name);
-    FishMP.me.name = name;
-    FishMP.me.title = ($('mpTitle') && $('mpTitle').value) || FishMP.me.title;
-    mpShow($('mpLobby'), true);
-    var myNameEl = $('mpMyName');
-    if (myNameEl) myNameEl.textContent = name;
-    FishMP.active = true;
-    FishMP.state = 'lobby';
-    renderSlots();
-    mpStatus('Pilih Buat Room atau Gabung dengan kode room temanmu.');
+    /* Hook test saja: hitung berapa kali openLobby jalan (buat test
+       dedup tap touchend+click). */
+    FishMP._openLobbyCalls = (FishMP._openLobbyCalls || 0) + 1;
+    try {
+        var nameInput = $('mpName');
+        var name = cleanName(nameInput ? nameInput.value : FishMP.me.name);
+        if (!name) {
+            /* Jangan diam: sebelumnya pesan ini ditulis ke #mpStatus di
+               dalam lobby yang masih tersembunyi, jadi pemain tidak
+               melihat apa-apa. Tampilkan lewat banner game yang selalu
+               kelihatan + fokuskan kolom nama. */
+            mpStatus('Isi dulu namamu di kolom atas.');
+            try { FishMP.game.banner('Isi dulu namamu di kolom atas.'); } catch (e) { /* abaikan */ }
+            if (nameInput && nameInput.focus) { try { nameInput.focus(); } catch (e) { /* abaikan */ } }
+            return;
+        }
+        store('fishFrenzy.mpName', name);
+        FishMP.me.name = name;
+        FishMP.me.title = ($('mpTitle') && $('mpTitle').value) || FishMP.me.title;
+        mpShow($('mpLobby'), true);
+        var myNameEl = $('mpMyName');
+        if (myNameEl) myNameEl.textContent = name;
+        FishMP.active = true;
+        FishMP.state = 'lobby';
+        renderSlots();
+        mpStatus('Pilih Buat Room atau Gabung dengan kode room temanmu.');
+    } catch (err) {
+        /* Jangan silent fail: kalau ada yang throw sebelum lobby tampil,
+           beri tahu pemain di layar (banner + status). */
+        var msg = 'Mabar gagal dibuka' + (err && err.message ? ': ' + err.message : '') + '.';
+        try { mpStatus('❌ ' + msg); } catch (e) { /* abaikan */ }
+        try { FishMP.game.banner('❌ ' + msg); } catch (e) { /* abaikan */ }
+    }
 }
 
 function createRoom() {
@@ -484,14 +518,14 @@ function onJoin(fromId, msg) {
     taken[FishMP.me.slot] = true; /* slot host sendiri sudah terisi */
     Object.keys(FishMP.peers).forEach(function (id) { taken[FishMP.peers[id].slot] = true; });
     while (taken[slot]) slot++;
-    var p = { id: fromId, name: cleanName(msg.name) || 'Player', title: msg.title || 'Pemula',
+    var p = { id: fromId, name: cleanName(msg.name) || 'Pemain', title: msg.title || 'Pemula',
         slot: slot, conn: FishMP.conns[fromId] };
     FishMP.peers[fromId] = p;
     var peersList = rosterList();
     sendTo(FishMP.conns[fromId], { t: 'welcome', you: { id: fromId, slot: slot }, peers: peersList, hostId: FishMP.hostId });
     broadcast({ t: 'roster', peers: peersList });
     renderSlots();
-    mpStatus(peersList.length + ' / ' + MAX_PLAYERS + ' player di room. Pencet Mulai Game kalau sudah siap.');
+    mpStatus(peersList.length + ' / ' + MAX_PLAYERS + ' pemain di room. Pencet Mulai Game kalau sudah siap.');
 }
 
 function rosterList() {
@@ -533,7 +567,7 @@ function onRoster(msg) {
 function upsertPeer(p) {
     var ex = FishMP.peers[p.id];
     if (ex) { ex.name = p.name; ex.title = p.title; ex.slot = p.slot; return ex; }
-    var np = { id: p.id, name: cleanName(p.name) || 'Player', title: p.title || 'Pemula',
+    var np = { id: p.id, name: cleanName(p.name) || 'Pemain', title: p.title || 'Pemula',
         slot: (typeof p.slot === 'number' ? p.slot : 0),
         conn: FishMP.conns[p.id] || null, lastState: null, rx: null, ry: null, rheading: 0 };
     FishMP.peers[p.id] = np;
@@ -997,31 +1031,48 @@ function renderFrame() {
 }
 
 /* ---------------- Tombol lobby ---------------- */
+/* Tap yang responsif di WebView Android: tombol lobby (class mp-btn)
+   TIDAK dicover fastTap xbox-controller.js (itu hanya #overlay .btn),
+   dan klik sintetis browser sehabis tap tidak selalu bisa diandalkan di
+   WebView ini. Jadi dengarkan touchend DAN click, dengan guard supaya
+   aksinya jalan tepat sekali: touchend + preventDefault menekan klik
+   sintetis; kalau klik tetap datang (misal fastTap memanggil el.click()
+   untuk #mpBtn), guard 500 ms membuang yang kedua. Mouse/desktop tetap
+   jalan lewat jalur click biasa. */
+function bindTap(el, fn) {
+    if (!el) return;
+    var lastFire = 0;
+    function fire(e) {
+        var now = Date.now();
+        if (now - lastFire < 500) return; /* cegah double-fire tap -> klik */
+        lastFire = now;
+        fn(e);
+    }
+    el.addEventListener('touchend', function (e) {
+        try { e.preventDefault(); } catch (err) { /* abaikan */ }
+        fire(e);
+    }, { passive: false });
+    el.addEventListener('click', fire);
+}
+
 function bindMpButtons() {
     if (!HAS_DOM) return;
-    var mpBtn = $('mpBtn');
-    if (mpBtn) mpBtn.addEventListener('click', function () { openLobby(); });
-    var createBtn = $('mpCreateBtn');
-    if (createBtn) createBtn.addEventListener('click', createRoom);
-    var joinBtn = $('mpJoinBtn');
-    if (joinBtn) joinBtn.addEventListener('click', function () { joinRoom(); });
-    var startBtn = $('mpStartBtn');
-    if (startBtn) startBtn.addEventListener('click', hostStartGame);
-    var leaveBtn = $('mpLeaveBtn');
-    if (leaveBtn) leaveBtn.addEventListener('click', function () { location.reload(); });
-    var copyBtn = $('mpCopyBtn');
-    if (copyBtn) copyBtn.addEventListener('click', function () {
+    bindTap($('mpBtn'), function () { openLobby(); });
+    bindTap($('mpCreateBtn'), createRoom);
+    bindTap($('mpJoinBtn'), function () { joinRoom(); });
+    bindTap($('mpStartBtn'), hostStartGame);
+    bindTap($('mpLeaveBtn'), function () { location.reload(); });
+    bindTap($('mpCopyBtn'), function () {
         var code = FishMP.roomCode || '';
         function done(ok) { mpStatus(ok ? 'Kode room disalin: ' + code : 'Kode room: ' + code + ' (salin manual)'); }
         if (navigator.clipboard && navigator.clipboard.writeText) {
             navigator.clipboard.writeText(code).then(function () { done(true); }, function () { done(false); });
         } else done(false);
     });
-    var endBtn = $('mpEndBtn');
-    if (endBtn) endBtn.addEventListener('click', function () { location.reload(); });
+    bindTap($('mpEndBtn'), function () { location.reload(); });
     var diffBtns = document.querySelectorAll('#mpLobby .btn[data-mp-diff]');
     diffBtns.forEach(function (b) {
-        b.addEventListener('click', function () {
+        bindTap(b, function () {
             FishMP.diff = b.dataset.mpDiff;
             diffBtns.forEach(function (x) { x.classList.toggle('active', x === b); });
         });
@@ -1067,13 +1118,17 @@ FishMP._setSignalTimeoutMs = function (ms) { SIGNAL_TIMEOUT_MS = ms; };
 
 /* ---------------- Init (browser saja) ---------------- */
 if (HAS_DOM) {
-    fillTitleSelect();
+    /* Bind tombol DULU dan tiap langkah dijaga try/catch: kalau satu
+       langkah init throw, tombol Mabar tetap ter-bind (sebelumnya
+       fillTitleSelect() jalan duluan dan bisa mematikan bindMpButtons
+       sebelum tombol sempat di-bind). */
+    try { bindMpButtons(); } catch (e) { /* abaikan */ }
+    try { fillTitleSelect(); } catch (e) { /* abaikan */ }
     try {
         var savedName = load('fishFrenzy.mpName');
         var nameInput = $('mpName');
         if (savedName && nameInput && !nameInput.value) nameInput.value = savedName;
     } catch (e) { /* abaikan */ }
-    bindMpButtons();
 }
 
 })(typeof window !== 'undefined' ? window : globalThis);

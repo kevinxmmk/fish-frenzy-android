@@ -162,7 +162,7 @@
     foams.length = 0;
     feathers.length = 0;
     resetWorld();
-    if (demo) showBanner('Demo — press any key or tap to exit');
+    if (demo) showBanner('Demo — tekan tombol apa saja atau ketuk untuk keluar');
   }
 
   function endGame(reason) {
@@ -181,8 +181,8 @@
   // Messages for the player's run-ins with the gulls (their sounds are in ui/sounds.js)
   GameEvents.on('gull', ({ fish, hit }) => {
     if (fish !== player) return;
-    if (hit === 'eaten') showBanner('🐦 Gull snack!');
-    else if (hit === 'scared') showBanner('🐦 Shoo! The gull flew off');
+    if (hit === 'eaten') showBanner('🐦 Camilan burung camar!');
+    else if (hit === 'scared') showBanner('🐦 Hus! Burung camarnya kabur');
   });
 
   // ---------- Test cheat: digits set the player's size (1-5 = each stage, 6-9 = bigger Sea King, 0 = max size) ----------
@@ -197,7 +197,7 @@
     // Going down lets stage-ups fire again; going up is left to update(), so the Sea King dialog can be tested
     const si = stageIndexForR(player.r);
     if (si < lastStageIndex) lastStageIndex = si;
-    showBanner('Cheat: level ' + (level === 0 ? 'MAX' : level) + ' — ' + STAGES[si].name);
+    showBanner('Curang: level ' + (level === 0 ? 'MAKS' : level) + ' — ' + STAGES[si].name);
   });
 
   // ---------- Update ----------
@@ -222,8 +222,8 @@
         reachedFinalStage = true;
         showMilestoneDialog('king');
       } else {
-        showBanner('New stage: ' + STAGES[afterStage].name + '!' +
-          (afterStage === JELLY_EATER_STAGE ? ' Jellyfish can\'t sting you anymore — eat them!' : ''));
+        showBanner('Tahap baru: ' + STAGES[afterStage].name + '!' +
+          (afterStage === JELLY_EATER_STAGE ? ' Ubur-ubur tidak bisa menyengatmu lagi — makan mereka!' : ''));
       }
     }
     if (gameState === 'playing' && !reachedMaxSize && player.r >= MAX_R) {
@@ -285,7 +285,7 @@
     radarOn = radarOn ? t < need * RADAR_HYSTERESIS : t < need;
   }
 
-  const graphicsLabel = () => (graphicsKey === 'auto' ? 'Auto ' : '') + GRAPHICS[activeGraphics()].label;
+  const graphicsLabel = () => (graphicsKey === 'auto' ? 'Otomatis ' : '') + GRAPHICS[activeGraphics()].label;
   const frameDue = frameLimiter();
   let wasPlaying = false;
   function loop(now) {

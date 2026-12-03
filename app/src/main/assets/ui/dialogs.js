@@ -27,6 +27,6 @@ function showMilestoneDialog(kind) {
 function showGameOver(reason) {
   document.getElementById('gameOverTitle').textContent = '💀 ' + reason;
   document.getElementById('gameOverText').textContent =
-    'Your result: ' + sizeText(player.r) + ', stage: ' + STAGES[stageIndexForR(player.r)].name + ' (' + difficulty.label + ')';
+    'Hasilmu: ' + sizeText(player.r) + ', tahap: ' + STAGES[stageIndexForR(player.r)].name + ' (' + difficulty.label + ')';
   showPanel('gameOver');
 }

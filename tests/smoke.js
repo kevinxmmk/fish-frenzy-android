@@ -68,7 +68,7 @@ check('multiplayer.js memulai game lewat klik tombol difficulty',
 check('sendState dijaga active+playing', /if \(!FishMP\.active \|\| FishMP\.state !== 'playing'\) return;/.test(mpSrc));
 
 /* 7. node --check (parse saja) untuk JS yang diubah. */
-for (const f of [MP_JS, path.join(__dirname, 'mp-harness.js')]) {
+for (const f of [MP_JS, path.join(__dirname, 'mp-harness.js'), path.join(__dirname, 'dom-lobby.js')]) {
     try {
         execFileSync('node', ['--check', f], { stdio: 'pipe' });
         check('node --check ' + path.basename(f), true);
@@ -83,6 +83,26 @@ for (const f of [MP_JS, path.join(__dirname, 'mp-harness.js')]) {
 });
 check('file ada: MULTIPLAYER.md', fs.existsSync(path.join(WS, 'MULTIPLAYER.md')));
 check('file ada: PR_BODY.md', fs.existsSync(path.join(WS, 'PR_BODY.md')));
+check('file ada: tests/dom-lobby.js', fs.existsSync(path.join(__dirname, 'dom-lobby.js')));
+
+/* 9. Perbaikan bug lobby tidak kebuka (2026-12-04, APK build #3).
+ * Akar masalah: #mpLobby/#mpBoard/#mpEnd memakai atribut `hidden` dan
+ * mp.css menegaskan `#mpLobby[hidden]{display:none}` — mpShow lama hanya
+ * mengeset style.display, jadi lobby tidak pernah kelihatan meski
+ * openLobby() jalan sempurna. Test harness (tanpa DOM) + smoke statis
+ * tidak bisa menangkap ini; tests/dom-lobby.js (jsdom) yang menangkapnya. */
+check('mpShow men-toggle atribut hidden', /el\.hidden\s*=\s*!show/.test(mpSrc), 'mpShow harus set el.hidden = !show');
+check('helper bindTap ada (touchend + click + guard dedup)',
+    /function bindTap/.test(mpSrc) && mpSrc.includes("addEventListener('touchend'") && /lastFire/.test(mpSrc));
+check('tombol Mabar di-bind via bindTap', /bindTap\(\$\('mpBtn'\)/.test(mpSrc));
+check('tombol lobby (Buat/Gabung/Mulai) di-bind via bindTap',
+    /bindTap\(\$\('mpCreateBtn'\)/.test(mpSrc) && /bindTap\(\$\('mpJoinBtn'\)/.test(mpSrc) && /bindTap\(\$\('mpStartBtn'\)/.test(mpSrc));
+check('openLobby: nama kosong tampilkan banner (tidak diam)',
+    mpSrc.includes("FishMP.game.banner('Isi dulu namamu"));
+check('openLobby: dibungkus try/catch dengan pesan gagal', mpSrc.includes('Mabar gagal dibuka'));
+check('init: bindMpButtons jalan sebelum fillTitleSelect',
+    mpSrc.indexOf('bindMpButtons();') !== -1 && mpSrc.indexOf('bindMpButtons();') < mpSrc.indexOf('fillTitleSelect();'));
+check('init: tiap langkah dijaga try/catch', /try \{ bindMpButtons\(\); \} catch/.test(mpSrc));
 
 console.log('\n== Hasil: ' + PASS + ' PASS, ' + FAIL + ' FAIL ==');
 process.exit(FAIL ? 1 : 0);

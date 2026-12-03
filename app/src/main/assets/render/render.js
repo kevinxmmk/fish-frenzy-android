@@ -8,9 +8,9 @@
 // motes or sand ripples; seaweed = draw the seaweed; crowd = share of the extra fish, jellyfish and plankton a
 // big screen gets over a phone (see screenMul in sim/spawn.js)
 const GRAPHICS = {
-  high: { label: 'High', maxPixels: 2560 * 1440, sunRays: true, vignette: true, foodGlow: true, flat: false, seaweed: true, crowd: 1 },
-  medium: { label: 'Medium', maxPixels: 1600 * 900, sunRays: false, vignette: false, foodGlow: false, flat: false, seaweed: true, crowd: 1 },
-  low: { label: 'Low', maxPixels: 1280 * 720, sunRays: false, vignette: false, foodGlow: false, flat: true, seaweed: true, crowd: 0.75 },
+  high: { label: 'Tinggi', maxPixels: 2560 * 1440, sunRays: true, vignette: true, foodGlow: true, flat: false, seaweed: true, crowd: 1 },
+  medium: { label: 'Sedang', maxPixels: 1600 * 900, sunRays: false, vignette: false, foodGlow: false, flat: false, seaweed: true, crowd: 1 },
+  low: { label: 'Rendah', maxPixels: 1280 * 720, sunRays: false, vignette: false, foodGlow: false, flat: true, seaweed: true, crowd: 0.75 },
   minimal: { label: 'Minimal', maxPixels: 960 * 540, sunRays: false, vignette: false, foodGlow: false, flat: true, seaweed: false, crowd: 0.5 }
 };
 const GRAPHICS_ORDER = ['high', 'medium', 'low', 'minimal'];
@@ -355,8 +355,8 @@ function createRenderer(canvas) {
       ctx.fillStyle = 'rgba(255,255,255,0.8)';
       ctx.font = 'bold 18px Segoe UI, Arial, sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText('Drag to steer', splitX / 2, H - 40);
-      ctx.fillText('Hold to dash', splitX + (W - splitX) / 2, H - 40);
+      ctx.fillText('Seret untuk berbelok', splitX / 2, H - 40);
+      ctx.fillText('Tahan untuk ngebut', splitX + (W - splitX) / 2, H - 40);
       ctx.restore();
     }
 

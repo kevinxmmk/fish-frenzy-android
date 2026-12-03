@@ -1,5 +1,11 @@
 # Fish Frenzy — Android Client (WebView + Controller Xbox Virtual)
 
+> 🐟 **Dibuat dari hasil kegabutan Kevin Ganteng! 😎**
+>
+> Iseng-iseng berhadiah: dari ikan kecil yang cuma bisa makan plankton, sampai jadi Raja Laut yang ditakuti seisi samudra. Di laut ini cuma ada satu hukum: **makan atau dimakan**. Makan yang lebih kecil, hindari yang lebih besar, rebut Ikan Emas, dan buktikan kamu yang paling ganteng — eh, paling kuat — di laut.
+>
+> 🎮 Mabar online 1 room 8 orang, tiap player punya nama + title. Gabut? Main. Lapar? Makan ikan. 👑
+
 Client Android untuk game **Fish Frenzy** (https://github.com/gray0072/ivan,
 folder `fish-frenzy/`, lisensi MIT © 2026 Sergey Ilyin — lihat `LICENSE`).
 Game dibungkus WebView; seluruh file game ada di `app/src/main/assets/` dan

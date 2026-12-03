@@ -162,3 +162,44 @@ jadi tetap jalan di mode mabar.
 6. **PeerJS cloud itu layanan publik gratis** (0.peerjs.com): kode
    room 6 huruf bisa ditebak orang iseng kalau disebar. Jangan pakai
    nama asli kalau tidak mau terlihat orang lain di room.
+
+## Perbaikan 2026-12-04 — tombol Mabar tidak membuka lobby (APK build #3)
+
+**Gejala di HP:** tombol 👥 Mabar Online kelihatan di menu, tapi
+dipencet lobby tidak kebuka sama sekali — tanpa error, tanpa reaksi.
+
+**Penyebab pasti:** `mpShow()` di `multiplayer.js` hanya mengeset
+`el.style.display`, tapi `#mpLobby` / `#mpBoard` / `#mpEnd` memakai
+atribut `hidden` di `index.html` dan `mp.css` menegaskan
+`#mpLobby[hidden]{display:none}`. Inline `display:''` yang kosong
+tidak mengalahkan aturan `[hidden]`, jadi lobby tetap `display:none`
+meski `openLobby()` sudah jalan sempurna (state `'lobby'`, status
+terisi). Dibuktikan dengan jsdom + file asli: sebelum perbaikan,
+sesudah klik `lobby.hidden === true` dan computed display `none`;
+sesudah perbaikan, `hidden === false` dan display `block`. Bug yang
+sama juga membuat papan skor dan layar akhir tidak pernah tampil.
+
+**Kenapa test lama tidak menangkapnya:** harness tidak punya DOM sama
+sekali dan smoke test hanya statis — keduanya hijau (25/25 + 35/35)
+padahal bug ada. Test baru `tests/dom-lobby.js` (jsdom, file asli)
+yang menangkapnya: 15/15.
+
+**Yang diperbaiki (hanya `js/multiplayer.js` + test):**
+- `mpShow()` sekarang men-toggle juga atribut `hidden`
+  (`el.hidden = !show`), jadi lobby/papan/layar akhir benar-benar
+  tampil. `#mpRoomInfo` (inline `display:none`, tanpa `hidden`)
+  tetap jalan.
+- Tombol Mabar + semua tombol lobby di-bind lewat helper `bindTap`
+  (touchend + click, guard dedup 500 ms). Sebelumnya hanya `click` —
+  tombol lobby (class `mp-btn`, di luar `#overlay`) tidak dicover
+  `fastTap` milik `xbox-controller.js` (itu hanya `#overlay .btn`).
+- `openLobby()` dibungkus try/catch dan tidak lagi silent fail: nama
+  kosong sekarang menampilkan banner game + fokus ke kolom nama
+  (sebelumnya pesan hanya ditulis ke `#mpStatus` di dalam lobby yang
+  tersembunyi).
+- Init: tombol di-bind dulu, tiap langkah dijaga try/catch, supaya
+  satu langkah init yang throw tidak mematikan binding tombol.
+
+**Test sesudah perbaikan:** harness 25/25, smoke 45/45 (termasuk 8
+cek statis baru untuk perbaikan ini), dom-lobby 15/15. Verifikasi
+akhir tetap: build APK dari branch ini + pencet Mabar Online di HP.

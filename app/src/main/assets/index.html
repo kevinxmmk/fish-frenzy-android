@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="id">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
@@ -21,20 +21,20 @@
 
 <div id="hud">
   <div class="size" id="sizeText">10 g · 10 cm</div>
-  <div id="stageName">Fry</div>
+  <div id="stageName">Burayak</div>
   <div class="difficulty" id="difficultyName"></div>
 </div>
 
 <div id="bars">
-  <div id="growLabel">Growth to next stage</div>
+  <div id="growLabel">Tumbuh ke tahap berikutnya</div>
   <div class="barBg"><div class="barFill" id="growBar"></div></div>
-  <div>Dash</div>
+  <div>Ngebut</div>
   <div class="barBg"><div class="barFill" id="boostBar"></div></div>
-  <div>Depth</div>
+  <div>Kedalaman</div>
   <div class="barBg"><div class="barFill" id="depthBar"></div></div>
   <div id="pauseRow">
   <span id="fps"></span>
-  <button id="pauseBtn" aria-label="Pause" title="Pause (Esc)" hidden>
+  <button id="pauseBtn" aria-label="Jeda" title="Jeda (Esc)" hidden>
     <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><rect x="5" y="4" width="4.5" height="16" rx="1.5"/><rect x="14.5" y="4" width="4.5" height="16" rx="1.5"/></svg>
   </button>
   </div>
@@ -45,24 +45,26 @@
 <div id="overlay">
   <div id="menu">
     <h1>🐟 Fish Frenzy</h1>
+    <!-- Tagline Kevin Ganteng (deskripsi APK). -->
+    <p class="kg-tagline" style="text-align:center;font-style:italic;opacity:.85;margin:2px 0 0">Dibuat dari hasil kegabutan Kevin Ganteng 😎 — makan atau dimakan!</p>
     <div id="about">
-      <p>You're a small fish in a boundless sea. Eat plankton and fish smaller than you, grow and climb the food chain — but watch out for anything bigger than you!</p>
-      <p><b>← →</b> — turn. <b>Ctrl</b> (or ↑) — dash (uses stamina, helps you catch prey or escape a predator). <b>Esc</b> — pause.</p>
-      <p>On phone/tablet the game goes fullscreen: drag your thumb in the <b>left half</b> of the screen like a joystick to steer, touch and hold anywhere in the <b>right half</b> to dash.</p>
-      <p>Green outline — you can eat that fish. Red outline — it will eat you. Fish eat with their mouth only, so staying behind a predator's tail is safe until it turns around. Jellyfish aren't lethal but sting and shrink you — avoid them, until you're a Shark: then you eat them.</p>
-      <p>A pulsing red glow at the edge of the screen warns of a predator just out of view — the bigger and closer it is, the brighter and faster it beats; a double arrow means it's coming for you.</p>
-      <p>Become the sea's biggest predator — the Sea King — and then grow to the maximum size!</p>
+      <p>Kamu ikan kecil di laut yang tak berbatas. Makan plankton dan ikan yang lebih kecil darimu, tumbuh dan naik ke puncak rantai makanan — tapi awas, ada yang lebih besar darimu!</p>
+      <p><b>← →</b> — belok. <b>Ctrl</b> (atau ↑) — ngebut (pakai stamina, membantumu menangkap mangsa atau kabur dari predator). <b>Esc</b> — jeda.</p>
+      <p>Di HP/tablet, game-nya fullscreen: seret jempolmu di <b>separuh kiri</b> layar seperti joystick untuk berbelok, sentuh dan tahan di mana saja di <b>separuh kanan</b> untuk ngebut.</p>
+      <p>Garis hijau — ikan itu bisa kamu makan. Garis merah — ikan itu akan memakanmu. Ikan hanya makan dengan mulutnya, jadi bersembunyi di belakang ekor predator itu aman sampai dia berbalik. Ubur-ubur tidak mematikan tapi menyengat dan membuatmu mengecil — hindari mereka, sampai kamu jadi Hiu: saat itu kamu bisa memakan mereka.</p>
+      <p>Cahaya merah berdenyut di tepi layar memperingatkan ada predator di luar pandangan — semakin besar dan dekat, semakin terang dan cepat denyutnya; panah ganda berarti dia sedang mengincarmu.</p>
+      <p>Jadilah predator terbesar di laut — Raja Laut — lalu tumbuh sampai ukuran maksimal!</p>
     </div>
     <div id="records" hidden>
-      <h2>🏆 Records</h2>
+      <h2>🏆 Rekor</h2>
       <table>
-        <thead><tr><th>Level</th><th>Biggest</th><th>👑 Sea King</th><th>🐋 Max size</th></tr></thead>
+        <thead><tr><th>Level</th><th>Terbesar</th><th>👑 Raja Laut</th><th>🐋 Ukuran Maks</th></tr></thead>
         <tbody></tbody>
       </table>
     </div>
     <div class="btnRow recordsRow" id="recordsRow" hidden>
-      <button class="btn secondary" id="aboutToggle">Show description</button>
-      <button class="btn secondary" id="clearRecords">Clear records</button>
+      <button class="btn secondary" id="aboutToggle">Tampilkan deskripsi</button>
+      <button class="btn secondary" id="clearRecords">Hapus rekor</button>
     </div>
     <!-- Nama + Mabar Online (multiplayer P2P, 1 room 8 orang). -->
     <div class="mp-name-row">
@@ -70,65 +72,67 @@
       <input class="mp-input" id="mpName" maxlength="12" placeholder="Nama ikanku" autocomplete="off">
       <button class="btn" id="mpBtn" type="button">👥 Mabar Online</button>
     </div>
-    <p class="choose">Choose difficulty:</p>
+    <p class="choose">Pilih kesulitan:</p>
     <div class="btnRow">
-      <button class="btn" data-difficulty="easy">Easy</button>
-      <button class="btn default" data-difficulty="medium">Medium</button>
-      <button class="btn" data-difficulty="hard">Hard</button>
+      <button class="btn" data-difficulty="easy">Mudah</button>
+      <button class="btn default" data-difficulty="medium">Sedang</button>
+      <button class="btn" data-difficulty="hard">Sulit</button>
     </div>
     <div class="btnRow graphicsRow">
-      <span>Graphics:</span>
-      <button class="btn toggle" data-graphics="auto">Auto</button>
-      <button class="btn toggle" data-graphics="high">High</button>
-      <button class="btn toggle" data-graphics="medium">Medium</button>
-      <button class="btn toggle" data-graphics="low">Low</button>
+      <span>Grafik:</span>
+      <button class="btn toggle" data-graphics="auto">Otomatis</button>
+      <button class="btn toggle" data-graphics="high">Tinggi</button>
+      <button class="btn toggle" data-graphics="medium">Sedang</button>
+      <button class="btn toggle" data-graphics="low">Rendah</button>
       <button class="btn toggle" data-graphics="minimal">Minimal</button>
     </div>
     <div class="btnRow graphicsRow">
-      <span>Sound:</span>
-      <button class="btn toggle" data-sound="on">On</button>
-      <button class="btn toggle" data-sound="off">Off</button>
+      <span>Suara:</span>
+      <button class="btn toggle" data-sound="on">Nyala</button>
+      <button class="btn toggle" data-sound="off">Mati</button>
     </div>
     <div class="btnRow demoRow">
       <button class="btn secondary" id="demoBtn">Demo</button>
     </div>
+    <!-- Credits Kevin Ganteng (deskripsi APK). -->
+    <p class="kg-credits" style="text-align:center;font-size:12px;opacity:.65;margin:14px 0 0">✨ Dibuat dari hasil kegabutan Kevin Ganteng • Makan atau dimakan, jadi Raja Laut 👑</p>
   </div>
   <div id="gameOver" hidden>
     <h1 id="gameOverTitle"></h1>
     <p id="gameOverText"></p>
     <div class="btnRow">
-      <button class="btn default" id="againBtn">Play Again</button>
-      <button class="btn secondary" id="menuBtn">Change Difficulty</button>
+      <button class="btn default" id="againBtn">Main Lagi</button>
+      <button class="btn secondary" id="menuBtn">Ganti Kesulitan</button>
     </div>
   </div>
   <div id="pausePanel" hidden>
-    <h1>⏸ Paused</h1>
+    <h1>⏸ Jeda</h1>
     <div class="btnRow">
-      <button class="btn default" id="resumeBtn">Continue</button>
-      <button class="btn secondary" id="pauseRestartBtn">Play Again</button>
-      <button class="btn secondary" id="pauseMenuBtn">Change Difficulty</button>
+      <button class="btn default" id="resumeBtn">Lanjutkan</button>
+      <button class="btn secondary" id="pauseRestartBtn">Main Lagi</button>
+      <button class="btn secondary" id="pauseMenuBtn">Ganti Kesulitan</button>
     </div>
     <div class="btnRow graphicsRow">
-      <span>Sound:</span>
-      <button class="btn toggle" data-sound="on">On</button>
-      <button class="btn toggle" data-sound="off">Off</button>
+      <span>Suara:</span>
+      <button class="btn toggle" data-sound="on">Nyala</button>
+      <button class="btn toggle" data-sound="off">Mati</button>
     </div>
   </div>
   <div id="kingPanel" hidden>
     <div class="kingCard">
       <div class="crown" id="kingIcon">👑</div>
-      <h1 class="kingTitle" id="kingTitle">You are the Sea King!</h1>
+      <h1 class="kingTitle" id="kingTitle">Kamu Raja Laut!</h1>
       <p class="kingSub" id="kingSub"></p>
       <div class="stats">
-        <div class="stat"><span class="statLabel">Your time</span><b id="kingTime"></b></div>
-        <div class="stat"><span class="statLabel">Best (<span id="kingDiff"></span>)</span><b id="kingBest"></b></div>
+        <div class="stat"><span class="statLabel">Waktumu</span><b id="kingTime"></b></div>
+        <div class="stat"><span class="statLabel">Terbaik (<span id="kingDiff"></span>)</span><b id="kingBest"></b></div>
       </div>
-      <div class="record" id="kingRecord" hidden>🏆 New record!</div>
-      <div class="cheatNote" id="kingCheat" hidden>Cheats were used — this run doesn't count toward the record.</div>
+      <div class="record" id="kingRecord" hidden>🏆 Rekor baru!</div>
+      <div class="cheatNote" id="kingCheat" hidden>Cheat dipakai — run ini tidak dihitung sebagai rekor.</div>
       <div class="btnRow">
-        <button class="btn default" id="continueBtn">Continue</button>
-        <button class="btn secondary" id="restartBtn">Play Again</button>
-        <button class="btn secondary" id="kingMenuBtn">Change Difficulty</button>
+        <button class="btn default" id="continueBtn">Lanjutkan</button>
+        <button class="btn secondary" id="restartBtn">Main Lagi</button>
+        <button class="btn secondary" id="kingMenuBtn">Ganti Kesulitan</button>
       </div>
     </div>
   </div>
@@ -139,12 +143,12 @@
   <h1 class="mp-h">👥 Mabar Online</h1>
   <p class="mp-sub">Halo, <b id="mpMyName">Player</b>! 1 room maks 8 orang. Mabar butuh internet (signaling PeerJS).</p>
   <div class="mp-row">
-    <label class="mp-label" for="mpTitle">Title:</label>
+    <label class="mp-label" for="mpTitle">Gelar:</label>
     <select class="mp-select" id="mpTitle"></select>
     <span class="mp-label">Difficulty:</span>
-    <button class="btn mp-btn mp-btn-diff" data-mp-diff="easy" type="button">Easy</button>
-    <button class="btn mp-btn mp-btn-diff active" data-mp-diff="medium" type="button">Medium</button>
-    <button class="btn mp-btn mp-btn-diff" data-mp-diff="hard" type="button">Hard</button>
+    <button class="btn mp-btn mp-btn-diff" data-mp-diff="easy" type="button">Mudah</button>
+    <button class="btn mp-btn mp-btn-diff active" data-mp-diff="medium" type="button">Sedang</button>
+    <button class="btn mp-btn mp-btn-diff" data-mp-diff="hard" type="button">Sulit</button>
   </div>
   <div class="mp-row">
     <button class="mp-btn" id="mpCreateBtn" type="button">＋ Buat Room</button>
@@ -161,7 +165,7 @@
     <button class="mp-btn" id="mpLeaveBtn" type="button">Keluar</button>
   </div>
   <div class="mp-status" id="mpStatus"></div>
-  <p class="mp-note">Yang pertama mencapai Sea King menang. Rebutan Ikan Emas (★, warna emas) diputuskan host — yang duluan sampai yang dapat. Pause (⏸ / Esc / tombol B) hanya menjeda game kamu sendiri, teman tetap main. Keluar / reload = keluar room.</p>
+  <p class="mp-note">Yang pertama mencapai Raja Laut menang. Rebutan Ikan Emas (★, warna emas) diputuskan host — yang duluan sampai yang dapat. Jeda (⏸ / Esc / tombol B) hanya menjeda game kamu sendiri, teman tetap main. Keluar / reload = keluar room.</p>
 </div>
 
 <!-- Papan skor live selama mabar. -->
