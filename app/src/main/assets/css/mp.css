@@ -111,3 +111,64 @@
 #mpEnd[hidden] { display: none; }
 .mp-end-winner { font-size: 24px; margin-bottom: 14px; }
 #mpEndBoard { max-width: 420px; margin: 0 auto 18px; text-align: left; font-size: 17px; line-height: 1.8; }
+
+/* ---- Live chat mabar (panel mengambang, bisa dibuka/tutup) ---- */
+/* Panel di atas segalanya (lobby z-60, layar akhir z-70) supaya chat
+   bisa dipakai di lobby maupun saat main. Saat terbuka, panel menutupi
+   sebagian tombol Xbox kanan bawah — itu pilihan pemain (tutup chat
+   untuk main lagi); tombol buka/tutupnya tidak menutupi apa pun. */
+#mpChat {
+    position: fixed;
+    right: 12px;
+    bottom: 12px;
+    z-index: 80;
+    width: min(340px, calc(100vw - 24px));
+    max-height: 55vh;
+    background: rgba(4, 40, 61, 0.97);
+    color: #fff;
+    border: 2px solid rgba(255, 255, 255, 0.5);
+    border-radius: 12px;
+    display: flex;
+    flex-direction: column;
+    box-sizing: border-box;
+    overflow: hidden;
+    text-align: left;
+}
+#mpChat[hidden] { display: none; }
+.mp-chat-head {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    padding: 8px 10px;
+    background: rgba(0, 0, 0, 0.35);
+    font-weight: bold;
+}
+.mp-chat-code { flex: 1; font-weight: normal; opacity: 0.8; font-size: 13px; }
+.mp-chat-log {
+    flex: 1;
+    overflow-y: auto;
+    padding: 8px 10px;
+    font-size: 13px;
+    line-height: 1.45;
+    min-height: 80px;
+}
+.mp-chat-msg { margin-bottom: 6px; overflow-wrap: anywhere; word-wrap: break-word; }
+.mp-chat-time { opacity: 0.6; font-size: 11px; margin-right: 4px; }
+.mp-chat-name { font-weight: bold; }
+.mp-chat-title { color: #ffd75e; font-size: 11px; }
+.mp-chat-text { margin-top: 1px; }
+.mp-chat-self .mp-chat-text { color: #b3e5fc; }
+.mp-chat-hint { font-size: 11px; opacity: 0.7; padding: 0 10px 2px; }
+.mp-chat-row { display: flex; gap: 6px; padding: 8px; }
+.mp-chat-input { flex: 1; min-width: 0; }
+.mp-chat-badge {
+    background: #e53935;
+    border-radius: 10px;
+    padding: 0 6px;
+    font-size: 12px;
+    font-weight: bold;
+    margin-left: 4px;
+}
+/* Papan skor pointer-events:none, tapi tombol chat di dalamnya harus
+   tetap bisa diklik. */
+#mpBoard .mp-chat-toggle { pointer-events: auto; margin-top: 4px; }

@@ -256,7 +256,12 @@ function makePlayer(name, title) {
     // tangkap pesan status tanpa DOM: monkey-patch via state (mpStatus butuh DOM -> no-op)
     off.FishMP.createRoom();
     await sleep(250);
-    check('offline: peer dihancurkan setelah timeout, tidak crash', off.FishMP.peer && off.FishMP.peer.destroyed === true);
+    /* Kontrak baru (fix signaling 2026-12-04): setelah timeout, peer
+       dihancurkan DAN FishMP.peer di-null-kan — supaya retry bersih dan
+       event telat dari peer usang dikenali. Versi lama membiarkan peer
+       yang sudah dihancurkan tetap menunjuk di FishMP.peer. */
+    check('offline: peer dihancurkan + FishMP.peer null setelah timeout, tidak crash',
+        off.FishMP.peer === null && /Buat Room lagi/.test(off.FishMP._lastStatus || ''), off.FishMP._lastStatus);
 
     /* --- 12. Kode room salah --- */
     const wrong = makePlayer('Salah', 'Pemula');

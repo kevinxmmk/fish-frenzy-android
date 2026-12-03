@@ -65,6 +65,25 @@ dapat bonus tumbuh besar. Yang pertama mencapai **Sea King** menang.
 Detail desain, cara test mabar 2 HP, dan batasan: lihat
 [`MULTIPLAYER.md`](MULTIPLAYER.md).
 
+## Toko Skin Absurd + Koin 🎨🪙
+
+Skin cuma ganti tampilan — ukuran, kecepatan, dan kekuatan makan
+tetap ikut sistem makan yang sudah ada (makin banyak makan, makin
+gede, dari Burayak sampai Raja Laut). Temanya barang-barang rumah
+paling random dan absurd: **Spon Cuci Piring** (kotak, kuning,
+scrub hijau tua — gratis dari awal), Sabun Batangan, Sandal Jepit,
+Stop Kontak, Mie Instan, Gas LPG, Galon Air, Kasur, Rice Cooker,
+Mahkota Raja Laut, sampai Pelangi Ajaib. Makin nggak masuk akal,
+makin bagus.
+
+Koin didapat dari main: makan plankton +1, makan ikan +5, bintang
+laut +10, ubur-ubur +5, camar +15, Ikan Emas (mabar) +25, naik tahap
++50 × tahap, tamat +10 × tahap. Koin tersimpan di HP (localStorage).
+Buka toko lewat tombol **🎨 Skin Absurd** di menu, beli pakai koin,
+lalu skin dipakai di game dan kelihatan juga oleh teman mabar.
+
+Detail daftar skin, harga, dan cara test: lihat [`SKINS.md`](SKINS.md).
+
 ## Cara build APK (tanpa PC, lewat GitHub)
 1. Push seluruh isi folder ini ke repo `kevinxmmk/fish-frenzy-android`,
    branch `main`.
@@ -86,3 +105,16 @@ Build lokal (butuh JDK 17 + Android SDK):
 - Bunyi dan tampilan di HP nyata belum teruji; build APK belum
   terverifikasi sampai Actions hijau.
 - Game asli: Fish Frenzy © 2026 Sergey Ilyin, MIT — https://github.com/gray0072/ivan
+
+## Live chat mabar 💬
+
+Di mode mabar ada live chat antar pemain (tombol 💬 di lobby / di
+bawah papan skor). Pesan dikirim lewat koneksi P2P yang sama, maks
+100 karakter, jeda 1 detik anti-spam. Detail: lihat [`CHAT.md`](CHAT.md).
+
+## Perbaikan signaling (2026-12-04)
+
+"Buat Room" gagal di APK lama karena `AndroidManifest.xml` tidak punya
+izin INTERNET — sudah ditambah, jadi Mabar Online kini bisa terhubung
+ke server signaling PeerJS. Detail: lihat
+[`SIGNALING_FIX.md`](SIGNALING_FIX.md).

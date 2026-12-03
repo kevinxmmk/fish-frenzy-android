@@ -14,6 +14,7 @@
 <link rel="stylesheet" href="styles.css?v=12">
 <link rel="stylesheet" href="xbox-controller.css?v=1">
 <link rel="stylesheet" href="css/mp.css?v=1">
+<link rel="stylesheet" href="css/skins.css?v=1">
 </head>
 <body>
 <canvas id="game"></canvas>
@@ -71,6 +72,11 @@
       <label class="mp-label" for="mpName">Nama:</label>
       <input class="mp-input" id="mpName" maxlength="12" placeholder="Nama ikanku" autocomplete="off">
       <button class="btn" id="mpBtn" type="button">👥 Mabar Online</button>
+    </div>
+    <!-- Koin + Toko Skin Absurd. -->
+    <div class="skin-row">
+      <span class="coin-chip" id="coinChip">🪙 <b id="coinCount">0</b></span>
+      <button class="btn" id="skinBtn" type="button">🎨 Skin Absurd</button>
     </div>
     <p class="choose">Pilih kesulitan:</p>
     <div class="btnRow">
@@ -164,12 +170,15 @@
     <button class="mp-btn mp-btn-start" id="mpStartBtn" type="button" disabled>▶ Menunggu host memulai…</button>
     <button class="mp-btn" id="mpLeaveBtn" type="button">Keluar</button>
   </div>
+  <div class="mp-row">
+    <button class="mp-btn mp-chat-toggle" id="mpChatLobbyBtn" type="button">💬 Buka Chat <span class="mp-chat-badge" hidden>0</span></button>
+  </div>
   <div class="mp-status" id="mpStatus"></div>
   <p class="mp-note">Yang pertama mencapai Raja Laut menang. Rebutan Ikan Emas (★, warna emas) diputuskan host — yang duluan sampai yang dapat. Jeda (⏸ / Esc / tombol B) hanya menjeda game kamu sendiri, teman tetap main. Keluar / reload = keluar room.</p>
 </div>
 
 <!-- Papan skor live selama mabar. -->
-<div id="mpBoard" hidden><div id="mpBoardList"></div></div>
+<div id="mpBoard" hidden><div id="mpBoardList"></div><button class="mp-btn mp-btn-small mp-chat-toggle" id="mpChatBoardBtn" type="button">💬 Chat <span class="mp-chat-badge" hidden>0</span></button></div>
 
 <!-- Layar akhir mabar. -->
 <div id="mpEnd" hidden>
@@ -177,6 +186,34 @@
   <div id="mpEndBoard"></div>
   <div class="mp-row">
     <button class="mp-btn" id="mpEndBtn" type="button">Kembali ke Menu</button>
+  </div>
+</div>
+
+<!-- Toko Skin Absurd (skin + koin). -->
+<div id="skinShop" hidden>
+  <h1 class="mp-h">🎨 Toko Skin Absurd</h1>
+  <p class="mp-sub">Skin cuma ganti tampilan — ukuran dan pertumbuhan tetap ikut sistem makan (Burayak → Raja Laut). Makin absurd, makin bagus.</p>
+  <div class="skin-coins">🪙 Koinmu: <b id="skinCoins">0</b></div>
+  <div class="skin-grid" id="skinGrid"></div>
+  <div class="mp-status" id="skinStatus"></div>
+  <div class="mp-row">
+    <button class="mp-btn" id="skinCloseBtn" type="button">Tutup</button>
+  </div>
+  <p class="mp-note">Cara dapat koin: makan plankton +1, makan ikan +5, bintang laut +10, ubur-ubur +5, camar +15, Ikan Emas (mabar) +25, naik tahap +50 × tahap, tamat +10 × tahap.</p>
+</div>
+
+<!-- Live chat mabar (P2P, jalur data channel yang sama dengan state). -->
+<div id="mpChat" hidden>
+  <div class="mp-chat-head">
+    <span>💬 Chat Room</span>
+    <span class="mp-chat-code" id="mpChatRoom">—</span>
+    <button class="mp-btn mp-btn-small" id="mpChatCloseBtn" type="button">✕ Tutup</button>
+  </div>
+  <div class="mp-chat-log" id="mpChatLog"></div>
+  <div class="mp-chat-hint" id="mpChatHint">Maks 100 karakter. Jeda 1 detik antar pesan.</div>
+  <div class="mp-chat-row">
+    <input class="mp-input mp-chat-input" id="mpChatInput" maxlength="100" placeholder="Tulis pesan…" autocomplete="off" enterkeyhint="send">
+    <button class="mp-btn" id="mpChatSendBtn" type="button">Kirim</button>
   </div>
 </div>
 
@@ -216,6 +253,7 @@
 <script src="ui/sounds.js?v=1"></script>
 <script src="game.js?v=55"></script>
 <script src="xbox-controller.js?v=1"></script>
+<script src="js/skins.js?v=1"></script>
 <script src="js/peerjs.min.js?v=1"></script>
 <script src="js/multiplayer.js?v=1"></script>
 </body>

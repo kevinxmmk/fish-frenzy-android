@@ -203,3 +203,53 @@ yang menangkapnya: 15/15.
 **Test sesudah perbaikan:** harness 25/25, smoke 45/45 (termasuk 8
 cek statis baru untuk perbaikan ini), dom-lobby 15/15. Verifikasi
 akhir tetap: build APK dari branch ini + pencet Mabar Online di HP.
+
+## Perbaikan 2026-12-04 — signaling: "Buat Room" tidak bisa (izin INTERNET)
+
+**Gejala (APK build #4, commit dde7c1e):** lobby kebuka, tapi "Buat Room"
+diam lalu muncul `❌ Tidak bisa ke server signaling (butuh internet /
+sinyal lemah). Coba lagi saat online, atau main sendiri.` Slot 5–8
+"— kosong —", tombol Mulai Game tertulis "Menunggu host memulai…".
+
+**Penyebab pasti: `AndroidManifest.xml` tidak punya izin INTERNET.**
+Aplikasi Android tanpa `<uses-permission
+android:name="android.permission.INTERNET" />` tidak boleh membuka
+socket jaringan apa pun — termasuk WebSocket `wss://0.peerjs.com:443`
+yang dipakai PeerJS untuk signaling. Game single-player sepenuhnya
+offline, jadi hilangnya izin ini tidak ketahuan sampai Mabar dicoba.
+Bukti: manifest repo dibaca utuh (tidak ada `uses-permission` sama
+sekali); PeerJS 1.5.4 ter-vendor memakai default `wss://0.peerjs.com:443`
+(terverifikasi dari source); server PeerJS hidup (HTTP 200, ~1 detik,
+dari jaringan lain); pesan error di screenshot persis sama dengan
+handler timeout 8 detik di `multiplayer.js` — event `open` tidak pernah
+fire. Perbaikan utama: tambah izin INTERNET di manifest (izin normal,
+tanpa dialog persetujuan).
+
+**Bug kedua (di `multiplayer.js`):** `peer.on('error')` tidak
+membersihkan `_peerOpenTimer`, jadi pesan error spesifik yang tampil
+duluan ditimpa pesan timeout generik 8 detik kemudian — makanya di HP
+user yang kelihatan selalu pesan timeout. Perbaikan: timer dibersihkan
+di handler error (cek peer usang dulu, baru bersihkan timer), peer
+dihancurkan + `FishMP.peer = null` untuk kegagalan signaling fatal, dan
+timeout handler juga men-null-kan peer.
+
+**Perbaikan lain di `multiplayer.js`:** cek `navigator.onLine` dulu
+(offline langsung pesan tepat tanpa menunggu); opsi PeerJS ditulis
+eksplisit (`host 0.peerjs.com, port 443, path /, secure true, key
+peerjs`); timeout 8 → 12 detik (handshake di 4G lemah); semua pesan
+gagal menyebut retry lewat tombol Buat Room / Gabung tanpa reload.
+
+**Test baru:** `tests/signaling.js` — 21/21 PASS di kode baru; dijalankan
+ke kode lama hasilnya 4/21 (menangkap bug). `mp-harness.js` 25/25,
+`smoke.js` 45/45, `dom-lobby.js` 15/15 (satu ekspektasi harness diubah:
+setelah timeout `FishMP.peer === null`, bukan peer hancur yang masih
+menunjuk).
+
+## Live chat mabar (2026-12-04)
+
+Pesan teks antar pemain lewat jalur data channel WebRTC yang SAMA
+(tipe pesan `'chat'`, broadcast mesh, maks 100 karakter, jeda 1 detik
+anti-spam, log 50 pesan terakhir). Tombol "💬 Buka Chat" di lobby dan
+"💬 Chat" di bawah papan skor live; panel bisa dibuka/tutup saat lobby,
+main, maupun layar akhir. Nama + title pengirim ikut di pesan; pesan
+masuk saat panel tertutup memunculkan badge merah. Detail: `CHAT.md`.

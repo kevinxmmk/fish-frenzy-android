@@ -465,7 +465,20 @@ function createRenderer(canvas) {
       ctx.restore();
     }
     // a player snatched by a gull is drawn in its beak instead
-    if (!player.caught) drawFish(pp.x, pp.y, player.r, player.heading, stage.color, z, player.stunTimer > 0 ? '#f06292' : 'rgba(255,255,255,0.6)', player.wagPhase, chompOpen(player));
+    if (!player.caught) {
+      // Skin: cuma ganti tampilan — ukuran (player.r), kecepatan dan
+      // aturan makan tetap ikut sistem yang sudah ada. Skin 'body'
+      // (spons, sabun, gas LPG, ...) menggantikan badan ikan utuh;
+      // skin 'tint' cuma mengubah warna + aksesori di atas ikan biasa.
+      const skinId = (typeof FishSkins !== 'undefined' && FishSkins.currentSkinId) ? FishSkins.currentSkinId() : 'classic';
+      let drewBody = false;
+      try { if (typeof FishSkins !== 'undefined' && FishSkins.drawBodySkin) drewBody = FishSkins.drawBodySkin(ctx, skinId, pp.x, pp.y, player.r, player.heading, z, player.wagPhase); } catch (e) { drewBody = false; }
+      if (!drewBody) {
+        const skinColor = (typeof FishSkins !== 'undefined' && FishSkins.skinColor) ? FishSkins.skinColor(skinId, stage.color) : stage.color;
+        drawFish(pp.x, pp.y, player.r, player.heading, skinColor, z, player.stunTimer > 0 ? '#f06292' : 'rgba(255,255,255,0.6)', player.wagPhase, chompOpen(player));
+        try { if (typeof FishSkins !== 'undefined' && FishSkins.drawAccessory) FishSkins.drawAccessory(ctx, skinId, pp.x, pp.y, player.r, player.heading, z, player.wagPhase); } catch (e) { /* abaikan */ }
+      }
+    }
 
     // the surface film goes over the fish, so anything half out of the water reads as crossing it
     drawSurface(ctx, cam, foams);

@@ -19,6 +19,20 @@
      jadi 💀 di layar teman, teman tetap lanjut; Play Again = respawn.
    - Kalau offline / PeerJS tidak bisa dihubungi: lobby menampilkan
      pesan jelas, dan mode single-player tetap jalan seperti biasa.
+   - PERBAIKAN 2026-12-04 (signaling): "Buat Room" gagal total di APK
+     karena AndroidManifest.xml TIDAK punya izin INTERNET — aplikasi
+     Android tanpa izin itu tidak boleh membuka socket apa pun, jadi
+     WebSocket wss://0.peerjs.com:443 tidak pernah terhubung dan
+     'open' tidak pernah fire (timeout 8 detik). Server PeerJS-nya
+     sendiri hidup (terverifikasi HTTP 200). Perbaikan: tambah
+     <uses-permission android:name="android.permission.INTERNET" /> di
+     manifest, plus di file ini: cek offline dulu (navigator.onLine),
+     opsi PeerJS eksplisit, timeout 12 detik, dan error handler
+     membersihkan timer supaya pesan spesifik tidak ditimpa pesan
+     timeout. Retry bisa lewat tombol Buat Room / Gabung tanpa reload.
+   - Live chat: pesan teks antar pemain lewat jalur data channel yang
+     SAMA (tipe pesan 'chat', broadcast mesh, maks 100 karakter,
+     jeda 1 detik anti-spam). Chat hanya ada di mode mabar.
      File ini TIDAK mengubah file game lain (game.js, sim/, render/,
      xbox-controller.js): semua hook lewat DOM + variabel global game
      yang sudah ada, dan semua dijaga FishMP.active === true.
@@ -53,7 +67,14 @@ var GOLD_PREY_COUNT = 3; /* Ikan Emas yang dijaga host */
 var GOLD_PREY_R = 36;
 var GOLD_MEAL_AREA = 1200; /* pertumbuhan (r^2) untuk yang memakan Ikan Emas */
 var GOLD_PREY_SPEED = 45;  /* world unit/detik */
-var SIGNAL_TIMEOUT_MS = 8000;
+/* Batas tunggu signaling: 12 detik. Jaringan HP (4G lemah) butuh waktu
+   untuk TLS + WebSocket handshake ke 0.peerjs.com; 8 detik terlalu
+   mepet di sinyal lemah. Kasus offline murni tidak perlu menunggu
+   selama ini lagi — startPeer() mengecek navigator.onLine dulu. */
+var SIGNAL_TIMEOUT_MS = 12000;
+var CHAT_MAX_LEN = 100;    /* maks karakter per pesan chat */
+var CHAT_MIN_MS = 1000;    /* jeda minimal antar pesan (anti-spam) */
+var CHAT_MAX_LOG = 50;     /* pesan yang disimpan di log chat */
 var HAS_DOM = typeof document !== 'undefined' && typeof window !== 'undefined';
 
 /* Title yang bisa dipilih tiap player (disimpan di localStorage). */
@@ -85,6 +106,17 @@ function escapeHtml(s) {
         return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
     });
 }
+/* Skin yang sedang dipakai (dari FishSkins; 'classic' kalau file skin
+   belum termuat). Dipakai di state 10 Hz + hello/join supaya ikan
+   remote tampil dengan skin masing-masing. */
+function mpSkin() {
+    try { return (typeof FishSkins !== 'undefined' && FishSkins.currentSkinId) ? FishSkins.currentSkinId() : 'classic'; }
+    catch (e) { return 'classic'; }
+}
+function mpSkinName(id) {
+    try { return (typeof FishSkins !== 'undefined' && FishSkins.skinName) ? FishSkins.skinName(id) : ''; }
+    catch (e) { return ''; }
+}
 
 /* ---------------- State ---------------- */
 var FishMP = {
@@ -95,7 +127,7 @@ var FishMP = {
     myId: null,
     roomCode: null,
     hostId: null,
-    me: { id: null, name: '', title: 'Pemula', slot: 0 },
+    me: { id: null, name: '', title: 'Pemula', slot: 0, skin: 'classic' },
     peers: {},              /* id -> {id,name,title,slot,conn,lastState,rx,ry,rheading} */
     conns: {},              /* id -> DataConnection */
     prey: {},               /* id -> {id,x,y,r,heading,tx,ty} (Ikan Emas, dari host) */
@@ -108,12 +140,18 @@ var FishMP = {
     endShown: false,
     winner: null,
     _peerOpenTimer: null,
+    _lastStatus: '',         /* pesan mpStatus terakhir (buat test) */
     _stateTimer: null,
     _preyTimer: null,
     _rafId: null,
     _lastStateSent: 0,
     _PeerClass: null,       /* diisi harness (FakePeer); browser pakai global Peer */
-    game: null              /* game adapter (browser default / fake di harness) */
+    game: null,             /* game adapter (browser default / fake di harness) */
+    chat: [],               /* log pesan chat {id,name,title,slot,text,ts,self} */
+    _chatUnread: 0,         /* pesan belum dibaca saat panel chat tertutup */
+    _chatOpen: false,       /* panel chat sedang terbuka */
+    _lastChatSent: 0,       /* Date.now() pesan terakhir yang dikirim */
+    _chatFocused: false     /* input chat sedang fokus (keyboard HP terbuka) */
 };
 root.FishMP = FishMP;
 
@@ -211,6 +249,7 @@ FishMP.game = browserGameAdapter();
 /* ---------------- Util DOM ---------------- */
 function $(id) { return HAS_DOM ? document.getElementById(id) : null; }
 function mpStatus(text) {
+    FishMP._lastStatus = text; /* pesan terakhir, buat test + debugging */
     var el = $('mpStatus');
     if (el) el.textContent = text;
 }
@@ -256,10 +295,10 @@ function fillTitleSelect() {
 function renderSlots() {
     var box = $('mpSlots');
     if (!box) return;
-    var all = [{ id: FishMP.myId, name: FishMP.me.name, title: FishMP.me.title, slot: FishMP.me.slot, self: true }];
+    var all = [{ id: FishMP.myId, name: FishMP.me.name, title: FishMP.me.title, slot: FishMP.me.slot, skin: FishMP.me.skin, self: true }];
     Object.keys(FishMP.peers).forEach(function (id) {
         var p = FishMP.peers[id];
-        all.push({ id: id, name: p.name, title: p.title, slot: p.slot });
+        all.push({ id: id, name: p.name, title: p.title, slot: p.slot, skin: p.skin });
     });
     all.sort(function (a, b) { return a.slot - b.slot; });
     var html = '';
@@ -270,7 +309,8 @@ function renderSlots() {
             html += '<div class="mp-slot mp-slot-full">' +
                 '<span class="mp-slot-num">' + (s + 1) + '</span>' +
                 '<span class="mp-slot-name">' + escapeHtml(found.name) + (found.self ? ' (kamu)' : '') + (s === 0 ? ' 👑' : '') + '</span>' +
-                '<span class="mp-slot-title">' + escapeHtml(found.title) + '</span></div>';
+                '<span class="mp-slot-title">' + escapeHtml(found.title) + '</span>' +
+                (mpSkinName(found.skin) ? '<span class="mp-slot-skin">🎨 ' + escapeHtml(mpSkinName(found.skin)) + '</span>' : '') + '</div>';
         } else {
             html += '<div class="mp-slot mp-slot-empty"><span class="mp-slot-num">' + (s + 1) + '</span>' +
                 '<span class="mp-slot-name">— kosong —</span></div>';
@@ -291,7 +331,7 @@ function renderBoard() {
     list.innerHTML = rows.map(function (r, i) {
         return '<div class="mp-board-row">' + (i + 1) + '. ' + escapeHtml(r.name) +
             ' <span class="mp-board-title">' + escapeHtml(r.title) + '</span> — ' + escapeHtml(r.sizeText) +
-            ' · ' + escapeHtml(r.stageName) + (r.alive ? '' : ' 💀') + (r.paused ? ' ⏸' : '') +
+            ' · ' + escapeHtml(r.stageName) + (r.skinName ? ' · 🎨 ' + escapeHtml(r.skinName) : '') + (r.alive ? '' : ' 💀') + (r.paused ? ' ⏸' : '') +
             (r.self ? ' (kamu)' : '') + '</div>';
     }).join('');
     mpShow($('mpBoard'), FishMP.state === 'playing');
@@ -300,14 +340,14 @@ function renderBoard() {
 function buildBoard() {
     var rows = [];
     var mine = FishMP.game.getState();
-    rows.push({ name: FishMP.me.name, title: FishMP.me.title,
+    rows.push({ name: FishMP.me.name, title: FishMP.me.title, skinName: mpSkinName(FishMP.me.skin),
         r: mine ? mine.r : 15, sizeText: mine ? FishMP.game.sizeText(mine.r) : '—',
         stageName: mine ? FishMP.game.stageName(mine.r) : '',
         alive: mine ? mine.alive : true, paused: mine ? mine.paused : false, self: true });
     Object.keys(FishMP.peers).forEach(function (id) {
         var p = FishMP.peers[id];
         var st = p.lastState;
-        rows.push({ name: p.name, title: p.title, r: st ? st.r : 15,
+        rows.push({ name: p.name, title: p.title, skinName: mpSkinName(st && st.skin ? st.skin : p.skin), r: st ? st.r : 15,
             sizeText: st ? FishMP.game.sizeText(st.r) : '—',
             stageName: st ? FishMP.game.stageName(st.r) : '',
             alive: st ? st.alive : true, paused: st ? !!st.paused : false });
@@ -343,6 +383,7 @@ function openLobby() {
         store('fishFrenzy.mpName', name);
         FishMP.me.name = name;
         FishMP.me.title = ($('mpTitle') && $('mpTitle').value) || FishMP.me.title;
+        FishMP.me.skin = mpSkin();
         mpShow($('mpLobby'), true);
         var myNameEl = $('mpMyName');
         if (myNameEl) myNameEl.textContent = name;
@@ -372,9 +413,28 @@ function joinRoom(code) {
     startPeer(code, false);
 }
 
-function startPeer(code, asHost) {
-    if (FishMP.peer) { try { FishMP.peer.destroy(); } catch (e) { /* abaikan */ } }
+function isOffline() {
+    /* navigator.onLine di WebView mencerminkan ada/tidaknya koneksi
+       jaringan HP. Kalau false, jangan buang 12 detik menunggu signaling
+       yang pasti tidak akan menjawab — beri tahu langsung. */
+    try { return typeof navigator !== 'undefined' && navigator.onLine === false; }
+    catch (e) { return false; }
+}
+
+function clearPeerOpenTimer() {
     if (FishMP._peerOpenTimer) { clearTimeout(FishMP._peerOpenTimer); FishMP._peerOpenTimer = null; }
+}
+
+function startPeer(code, asHost) {
+    /* Cek offline DULU: kalau HP tidak ada internet sama sekali, PeerJS
+       tidak akan pernah 'open' — langsung beri pesan yang tepat tanpa
+       menunggu timeout. */
+    if (isOffline()) {
+        mpStatus('❌ HP sedang offline — tidak ada internet. Nyalakan data/Wi-Fi, lalu pencet Buat Room lagi. Atau main sendiri.');
+        return;
+    }
+    if (FishMP.peer) { try { FishMP.peer.destroy(); } catch (e) { /* abaikan */ } }
+    clearPeerOpenTimer();
     FishMP.roomCode = code;
     FishMP.isHost = asHost;
     FishMP.hostId = hostIdFor(code);
@@ -390,8 +450,20 @@ function startPeer(code, asHost) {
     FishMP.state = 'lobby';
     mpStatus(asHost ? 'Membuat room ' + code + '…' : 'Mencari room ' + code + '…');
     var PC = peerClass();
+    /* Opsi signaling ditulis eksplisit (bukan mengandalkan default
+       library): wss://0.peerjs.com:443, path '/', key 'peerjs'. Ini
+       koneksi terenkripsi, jadi tetap jalan meski aplikasi menyetel
+       usesCleartextTraffic=false. Server ini terverifikasi hidup
+       (HTTP 200 dari jaringan lain); kalau dari APK tetap tidak
+       menjawab, penyebabnya hampir pasti izin INTERNET aplikasi
+       (AndroidManifest.xml) — bukan servernya. */
     var peer = new PC(FishMP.myId, {
         debug: 0,
+        host: '0.peerjs.com',
+        port: 443,
+        path: '/',
+        secure: true,
+        key: 'peerjs',
         config: { iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] }
     });
     FishMP.peer = peer;
@@ -402,13 +474,19 @@ function startPeer(code, asHost) {
     FishMP._peerOpenTimer = setTimeout(function () {
         if (!opened && FishMP.peer === peer) {
             try { peer.destroy(); } catch (e) { /* abaikan */ }
-            mpStatus('❌ Tidak bisa ke server signaling (butuh internet / sinyal lemah). Coba lagi saat online, atau main sendiri.');
+            FishMP.peer = null;
+            /* Pesan dibedakan: offline (cek cepat) vs server diam.
+               Keduanya bisa dicoba ulang TANPA reload — tombol Buat
+               Room / Gabung di lobby masih aktif. */
+            if (isOffline()) mpStatus('❌ HP sedang offline — tidak ada internet. Nyalakan data/Wi-Fi, lalu pencet Buat Room lagi. Atau main sendiri.');
+            else mpStatus('❌ Server signaling tidak menjawab dalam 12 detik (sinyal lemah / server PeerJS sibuk). Pencet Buat Room lagi untuk coba lagi, atau main sendiri.');
         }
     }, SIGNAL_TIMEOUT_MS);
 
     peer.on('open', function (id) {
+        if (FishMP.peer !== peer) return; /* peer sudah diganti/dihancurkan */
         opened = true;
-        if (FishMP._peerOpenTimer) { clearTimeout(FishMP._peerOpenTimer); FishMP._peerOpenTimer = null; }
+        clearPeerOpenTimer();
         if (asHost) {
             mpStatus('Room ' + code + ' jadi! Kasih kode ini ke temanmu, lalu pencet Mulai Game.');
             mpShow($('mpRoomInfo'), true);
@@ -422,12 +500,31 @@ function startPeer(code, asHost) {
     });
     peer.on('connection', function (conn) { wireConn(conn, false); });
     peer.on('error', function (err) {
+        /* BUG (pesan error ketimpa): handler ini sebelumnya TIDAK
+           membersihkan _peerOpenTimer. Kalau PeerJS error sebelum
+           'open', pesan spesifik di bawah ini tampil — lalu timer
+           8 detik tetap jalan dan menimpanya dengan pesan timeout
+           generik. Makanya di HP user yang kelihatan selalu pesan
+           timeout, bukan penyebab aslinya.
+           Urutan dijaga: cek peer usang DULU, baru bersihkan timer —
+           kalau dibalik, error telat dari peer yang sudah dihancurkan
+           bisa mematikan timer peer BARU hasil retry. */
+        if (FishMP.peer !== peer) return; /* event telat dari peer usang */
+        clearPeerOpenTimer();
         var type = (err && err.type) || '';
+        /* Kegagalan di level signaling: peer ini sudah tidak bisa
+           dipakai — hancurkan supaya timer/retry tidak salah sangka. */
+        var fatalSignal = (type === 'network' || type === 'server-error' ||
+            type === 'socket-error' || type === 'socket-closed' ||
+            type === 'unavailable-id');
+        if (fatalSignal) { try { peer.destroy(); } catch (e) { /* abaikan */ } FishMP.peer = null; }
         if (type === 'unavailable-id') mpStatus('❌ Kode room sudah dipakai orang lain. Buat room dengan kode lain, atau gabung ke room itu.');
-        else if (type === 'peer-unavailable') mpStatus('❌ Room tidak ditemukan — cek lagi kodenya, pastikan host sudah buat room.');
+        else if (type === 'peer-unavailable') mpStatus('❌ Room tidak ditemukan — cek lagi kodenya, pastikan host sudah buat room. Pencet Gabung lagi untuk coba lagi.');
         else if (type === 'network' || type === 'server-error' || type === 'socket-error' || type === 'socket-closed')
-            mpStatus('❌ Tidak bisa ke server signaling (butuh internet). Coba lagi saat online, atau main sendiri.');
-        else mpStatus('❌ Gagal koneksi (' + type + '). Coba lagi, atau main sendiri.');
+            mpStatus(isOffline()
+                ? '❌ HP sedang offline — tidak ada internet. Nyalakan data/Wi-Fi, lalu pencet Buat Room lagi. Atau main sendiri.'
+                : '❌ Tidak bisa ke server signaling (internet ada tapi server tidak terjangkau dari aplikasi ini). Pencet Buat Room lagi untuk coba lagi, atau main sendiri.');
+        else mpStatus('❌ Gagal koneksi (' + type + '). Pencet Buat Room lagi untuk coba lagi, atau main sendiri.');
     });
 }
 
@@ -455,9 +552,9 @@ function wireConn(conn, outgoing) {
         }
         FishMP.conns[pid] = conn;
         if (outgoing && pid === FishMP.hostId) {
-            sendTo(conn, { t: 'join', id: FishMP.myId, name: FishMP.me.name, title: FishMP.me.title });
+            sendTo(conn, { t: 'join', id: FishMP.myId, name: FishMP.me.name, title: FishMP.me.title, skin: mpSkin() });
         } else if (!outgoing) {
-            sendTo(conn, { t: 'hello', id: FishMP.myId, name: FishMP.me.name, title: FishMP.me.title, slot: FishMP.me.slot });
+            sendTo(conn, { t: 'hello', id: FishMP.myId, name: FishMP.me.name, title: FishMP.me.title, slot: FishMP.me.slot, skin: mpSkin() });
         }
     });
     conn.on('data', function (msg) { handleMessage(conn.peer, msg); });
@@ -499,6 +596,7 @@ function handleMessage(fromId, msg) {
         case 'end': showMpEnd(msg.winner, msg.board); break;
         case 'new-host': onNewHost(msg); break;
         case 'bye': handlePeerGone(fromId); break;
+        case 'chat': onChat(fromId, msg); break;
     }
 }
 
@@ -519,6 +617,7 @@ function onJoin(fromId, msg) {
     Object.keys(FishMP.peers).forEach(function (id) { taken[FishMP.peers[id].slot] = true; });
     while (taken[slot]) slot++;
     var p = { id: fromId, name: cleanName(msg.name) || 'Pemain', title: msg.title || 'Pemula',
+        skin: msg.skin || 'classic',
         slot: slot, conn: FishMP.conns[fromId] };
     FishMP.peers[fromId] = p;
     var peersList = rosterList();
@@ -529,10 +628,10 @@ function onJoin(fromId, msg) {
 }
 
 function rosterList() {
-    var list = [{ id: FishMP.myId, name: FishMP.me.name, title: FishMP.me.title, slot: FishMP.me.slot }];
+    var list = [{ id: FishMP.myId, name: FishMP.me.name, title: FishMP.me.title, slot: FishMP.me.slot, skin: FishMP.me.skin }];
     Object.keys(FishMP.peers).forEach(function (id) {
         var p = FishMP.peers[id];
-        list.push({ id: id, name: p.name, title: p.title, slot: p.slot });
+        list.push({ id: id, name: p.name, title: p.title, slot: p.slot, skin: p.skin });
     });
     return list;
 }
@@ -566,8 +665,9 @@ function onRoster(msg) {
 
 function upsertPeer(p) {
     var ex = FishMP.peers[p.id];
-    if (ex) { ex.name = p.name; ex.title = p.title; ex.slot = p.slot; return ex; }
+    if (ex) { ex.name = p.name; ex.title = p.title; ex.slot = p.slot; if (p.skin) ex.skin = p.skin; return ex; }
     var np = { id: p.id, name: cleanName(p.name) || 'Pemain', title: p.title || 'Pemula',
+        skin: p.skin || 'classic',
         slot: (typeof p.slot === 'number' ? p.slot : 0),
         conn: FishMP.conns[p.id] || null, lastState: null, rx: null, ry: null, rheading: 0 };
     FishMP.peers[p.id] = np;
@@ -580,8 +680,8 @@ function onHello(fromId, msg) {
        dibuatkan entri peer, player ke-9 yang ditolak karena room penuh
        tetap muncul di daftar (dengan slot 0 yang salah). */
     if (FishMP.isHost && !FishMP.peers[fromId]) return;
-    upsertPeer({ id: fromId, name: msg.name, title: msg.title, slot: msg.slot });
-    sendTo(FishMP.conns[fromId], { t: 'hello', id: FishMP.myId, name: FishMP.me.name, title: FishMP.me.title, slot: FishMP.me.slot });
+    upsertPeer({ id: fromId, name: msg.name, title: msg.title, slot: msg.slot, skin: msg.skin });
+    sendTo(FishMP.conns[fromId], { t: 'hello', id: FishMP.myId, name: FishMP.me.name, title: FishMP.me.title, slot: FishMP.me.slot, skin: mpSkin() });
     renderSlots();
 }
 
@@ -617,13 +717,134 @@ function onNewHost(msg) {
     renderSlots();
 }
 
+/* ---------------- Live chat (mabar saja) ----------------
+   Pesan teks antar pemain lewat jalur data channel yang SAMA dengan
+   state/mangsa (tipe pesan 'chat'). Mesh penuh: pengirim broadcast ke
+   semua peer yang terhubung, tiap penerima menampilkan sekali — TIDAK
+   ada relay (host bukan perantara khusus), jadi tidak ada duplikat.
+   Nama + title pengirim diambil dari isi pesan (pola yang sama seperti
+   pesan 'state' yang mempercayai msg.name/msg.title pengirim).
+   Anti-spam: maks 100 karakter, jeda minimal 1 detik antar pesan.
+   Semua render memakai escapeHtml, jadi tag HTML di pesan tidak bisa
+   dieksekusi. Chat tidak aktif di single-player (FishMP.active false).
+   Keyboard HP: keydown di input di-stopPropagation supaya tombol game
+   (Esc = jeda, dsb.) tidak ikut ke-trigger saat mengetik. */
+function chatTime(ts) {
+    try {
+        var d = new Date(ts);
+        var hh = String(d.getHours()).padStart(2, '0');
+        var mm = String(d.getMinutes()).padStart(2, '0');
+        return hh + ':' + mm;
+    } catch (e) { return ''; }
+}
+
+function addChatMessage(entry) {
+    FishMP.chat.push(entry);
+    while (FishMP.chat.length > CHAT_MAX_LOG) FishMP.chat.shift();
+    if (!entry.self && !FishMP._chatOpen) FishMP._chatUnread++;
+    renderChat();
+}
+
+function renderChat() {
+    updateChatBadge();
+    if (!HAS_DOM) return;
+    var log = $('mpChatLog');
+    if (!log) return;
+    var html = '';
+    FishMP.chat.forEach(function (m) {
+        var color = SLOT_COLORS[(m.slot || 0) % SLOT_COLORS.length];
+        html += '<div class="mp-chat-msg' + (m.self ? ' mp-chat-self' : '') + '">' +
+            '<span class="mp-chat-time">' + escapeHtml(chatTime(m.ts)) + '</span> ' +
+            '<span class="mp-chat-name" style="color:' + color + '">' + escapeHtml(m.name) + '</span> ' +
+            '<span class="mp-chat-title">' + escapeHtml(m.title) + '</span>' +
+            '<div class="mp-chat-text">' + escapeHtml(m.text) + '</div></div>';
+    });
+    log.innerHTML = html;
+    try { log.scrollTop = log.scrollHeight; } catch (e) { /* abaikan */ }
+    var codeEl = $('mpChatRoom');
+    if (codeEl) codeEl.textContent = FishMP.roomCode ? ('Room ' + FishMP.roomCode) : '—';
+}
+
+function updateChatBadge() {
+    if (!HAS_DOM) return;
+    var n = FishMP._chatUnread;
+    var badges = document.querySelectorAll('.mp-chat-badge');
+    badges.forEach(function (b) {
+        b.hidden = !(n > 0);
+        b.textContent = n > 99 ? '99+' : String(n);
+    });
+}
+
+function setChatOpen(open) {
+    FishMP._chatOpen = !!open;
+    if (open) FishMP._chatUnread = 0;
+    mpShow($('mpChat'), FishMP._chatOpen);
+    renderChat();
+    if (open) {
+        var input = $('mpChatInput');
+        if (input && input.focus) { try { input.focus(); } catch (e) { /* abaikan */ } }
+    }
+}
+function toggleChat() {
+    if (!FishMP.active) return; /* chat hanya di mode mabar */
+    setChatOpen(!FishMP._chatOpen);
+}
+
+/* Kirim pesan chat. Mengembalikan {ok:true} atau {ok:false, reason}.
+   reason: 'off' (bukan mode mabar), 'empty' (kosong), 'spam' (terlalu
+   cepat, tunggu 1 detik). Pesan dipotong ke 100 karakter. */
+function sendChat(text) {
+    if (!FishMP.active || (FishMP.state !== 'lobby' && FishMP.state !== 'playing' && FishMP.state !== 'ended')) {
+        return { ok: false, reason: 'off' };
+    }
+    var clean = String(text == null ? '' : text).replace(/\s+/g, ' ').trim();
+    if (!clean) return { ok: false, reason: 'empty' };
+    if (clean.length > CHAT_MAX_LEN) clean = clean.slice(0, CHAT_MAX_LEN);
+    var now = Date.now();
+    if (now - FishMP._lastChatSent < CHAT_MIN_MS) return { ok: false, reason: 'spam' };
+    FishMP._lastChatSent = now;
+    var entry = { t: 'chat', id: FishMP.myId, name: FishMP.me.name, title: FishMP.me.title,
+        slot: FishMP.me.slot, text: clean, ts: now };
+    addChatMessage({ id: entry.id, name: entry.name, title: entry.title,
+        slot: entry.slot, text: entry.text, ts: entry.ts, self: true });
+    broadcast(entry);
+    return { ok: true };
+}
+
+function sendChatFromInput() {
+    var input = $('mpChatInput');
+    if (!input) return;
+    var res = sendChat(input.value);
+    var hint = $('mpChatHint');
+    if (res.ok) {
+        input.value = '';
+        if (hint) hint.textContent = 'Maks 100 karakter. Jeda 1 detik antar pesan.';
+    } else if (res.reason === 'spam') {
+        if (hint) hint.textContent = '⏳ Pelan-pelan, tunggu 1 detik sebelum kirim lagi.';
+    }
+}
+
+function onChat(fromId, msg) {
+    if (!msg || typeof msg.text !== 'string') return;
+    var text = msg.text.replace(/\s+/g, ' ').trim();
+    if (!text) return;
+    if (text.length > CHAT_MAX_LEN) text = text.slice(0, CHAT_MAX_LEN);
+    /* Terima dari siapa pun yang terhubung di room (host / peer /
+       koneksi yang dikenal). Nama + title diambil dari isi pesan,
+       sama seperti pesan 'state'. */
+    addChatMessage({ id: fromId, name: cleanName(msg.name) || 'Pemain',
+        title: String(msg.title || 'Pemula').slice(0, 20),
+        slot: (typeof msg.slot === 'number' ? msg.slot : 0),
+        text: text, ts: (typeof msg.ts === 'number' ? msg.ts : Date.now()), self: false });
+}
+
 /* ---------------- State pemain (10 Hz) + deteksi transisi lokal ---------------- */
 function sendState() {
     if (!FishMP.active || FishMP.state !== 'playing') return;
     var st = FishMP.game.getState();
     if (!st) return;
     broadcast({ t: 'state', id: FishMP.myId, name: FishMP.me.name, title: FishMP.me.title,
-        slot: FishMP.me.slot, x: st.x, y: st.y, heading: st.heading, r: st.r,
+        slot: FishMP.me.slot, skin: mpSkin(), x: st.x, y: st.y, heading: st.heading, r: st.r,
         stage: st.stage, alive: st.alive, paused: st.paused, boosting: st.boosting,
         wag: st.wag });
     pollLocal(st);
@@ -779,6 +1000,9 @@ function onEatOk(msg) {
     if (FishMP.game.applyGrowth(msg.area || GOLD_MEAL_AREA) && st) {
         FishMP.game.burst(st.x, st.y, '#ffd54f', 14, 140);
         FishMP.game.banner('🐟 Ikan Emas! +tumbuh besar');
+        /* Koin untuk Ikan Emas (mabar): makan di sini tidak lewat event
+           'eat' game, jadi dikasih langsung. */
+        try { if (typeof FishSkins !== 'undefined' && FishSkins.awardCoins) FishSkins.awardCoins(25); } catch (e) { /* abaikan */ }
     }
     sendState();
 }
@@ -1002,7 +1226,19 @@ function renderFrame() {
         var onScreen = sp.x > -80 && sp.x < W + 80 && sp.y > -80 && sp.y < H + 80;
         if (onScreen) {
             ctx.globalAlpha = st.alive ? 1 : 0.35;
-            drawFishShape(ctx, sp.x, sp.y, rPx, st.heading, color, (st.wag || 0) + performance.now() / 500);
+            /* Skin remote: benda absurd digambar utuh (spons, gas LPG,
+               ...); skin tint cuma mengubah warna + aksesori di atas
+               ikan biasa. Skin tidak mengubah ukuran (r tetap dari
+               state) — cuma tampilan. */
+            var skinId = (st.skin) || (p.skin || 'classic');
+            var drewBody = false;
+            try { if (typeof FishSkins !== 'undefined' && FishSkins.drawBodySkin) drewBody = FishSkins.drawBodySkin(ctx, skinId, sp.x, sp.y, st.r, st.heading, sp.z, st.wag || 0); } catch (e) { drewBody = false; }
+            if (!drewBody) {
+                var bodyColor = color;
+                try { if (typeof FishSkins !== 'undefined' && FishSkins.skinColor) bodyColor = FishSkins.skinColor(skinId, color); } catch (e) { /* abaikan */ }
+                drawFishShape(ctx, sp.x, sp.y, rPx, st.heading, bodyColor, (st.wag || 0) + performance.now() / 500);
+                try { if (typeof FishSkins !== 'undefined' && FishSkins.drawAccessory) FishSkins.drawAccessory(ctx, skinId, sp.x, sp.y, st.r, st.heading, sp.z, st.wag || 0); } catch (e) { /* abaikan */ }
+            }
             ctx.globalAlpha = 1;
             drawLabel(ctx, sp.x, sp.y - rPx - 8, p.name, p.title + (st.alive ? '' : ' 💀') + (st.paused ? ' ⏸' : ''), color);
         } else {
@@ -1077,6 +1313,25 @@ function bindMpButtons() {
             diffBtns.forEach(function (x) { x.classList.toggle('active', x === b); });
         });
     });
+    bindTap($('mpChatLobbyBtn'), toggleChat);
+    bindTap($('mpChatBoardBtn'), toggleChat);
+    bindTap($('mpChatCloseBtn'), function () { setChatOpen(false); });
+    bindTap($('mpChatSendBtn'), sendChatFromInput);
+    var chatInput = $('mpChatInput');
+    if (chatInput) {
+        /* Ketikan di input chat jangan sampai memicu tombol game
+           (window keydown di game.js: Esc = jeda, dsb.) — hentikan
+           event di input supaya tidak naik ke window. */
+        chatInput.addEventListener('keydown', function (e) {
+            try { e.stopPropagation(); } catch (err) { /* abaikan */ }
+            if (e.key === 'Enter') { e.preventDefault(); sendChatFromInput(); }
+        });
+        ['keyup', 'keypress'].forEach(function (ev) {
+            chatInput.addEventListener(ev, function (e) { try { e.stopPropagation(); } catch (err) { /* abaikan */ } });
+        });
+        chatInput.addEventListener('focus', function () { FishMP._chatFocused = true; });
+        chatInput.addEventListener('blur', function () { FishMP._chatFocused = false; });
+    }
     window.addEventListener('beforeunload', function () {
         try { broadcast({ t: 'bye', id: FishMP.myId }); } catch (e) { /* abaikan */ }
     });
@@ -1087,6 +1342,10 @@ function leaveRoom() {
     stopMpLoops();
     if (FishMP.peer) { try { FishMP.peer.destroy(); } catch (e) { /* abaikan */ } }
     FishMP.peer = null;
+    FishMP.chat = [];
+    FishMP._chatUnread = 0;
+    FishMP._chatOpen = false;
+    mpShow($('mpChat'), false);
     FishMP.active = false;
     FishMP.isHost = false;
     FishMP.state = 'off';
@@ -1110,6 +1369,13 @@ FishMP.claimEat = claimEat;
 FishMP.sendToHost = sendToHost;
 FishMP.leaveRoom = leaveRoom;
 FishMP.renderFrame = renderFrame;
+FishMP.sendChat = sendChat;
+FishMP._onChat = onChat; /* hook test saja: simulasikan pesan chat masuk */
+FishMP.toggleChat = toggleChat;
+FishMP.setChatOpen = setChatOpen;
+FishMP.CHAT_MAX_LEN = CHAT_MAX_LEN;
+FishMP.CHAT_MIN_MS = CHAT_MIN_MS;
+FishMP.CHAT_MAX_LOG = CHAT_MAX_LOG;
 FishMP.TITLES = TITLES;
 FishMP.MAX_PLAYERS = MAX_PLAYERS;
 FishMP.WIN_STAGE = WIN_STAGE;

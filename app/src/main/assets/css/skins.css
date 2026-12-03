@@ -1,0 +1,89 @@
+/* Fish Frenzy — Toko Skin Absurd + Koin.
+   Gaya toko skin; tombol/menu utama memakai class .btn/.mp-btn yang
+   sudah ada (styles.css + mp.css). */
+
+.skin-row {
+    display: flex;
+    gap: 8px;
+    justify-content: center;
+    align-items: center;
+    flex-wrap: wrap;
+    margin: 10px 0 2px;
+}
+.coin-chip {
+    background: rgba(0, 0, 0, 0.45);
+    border: 2px solid #ffd54f;
+    border-radius: 10px;
+    padding: 8px 12px;
+    font-size: 16px;
+    font-weight: bold;
+    color: #ffd54f;
+}
+#coinHud {
+    margin-top: 4px;
+    font-size: 14px;
+    font-weight: bold;
+    color: #ffd54f;
+}
+
+/* ---- Toko skin (overlay layar penuh, seperti lobby mabar) ---- */
+#skinShop {
+    position: fixed;
+    inset: 0;
+    z-index: 60;
+    background: rgba(4, 40, 61, 0.96);
+    color: #fff;
+    overflow-y: auto;
+    padding: 16px 16px 30px;
+    box-sizing: border-box;
+    text-align: center;
+}
+#skinShop[hidden] { display: none; }
+.skin-coins {
+    font-size: 20px;
+    font-weight: bold;
+    color: #ffd54f;
+    margin: 8px 0;
+}
+.skin-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+    gap: 10px;
+    max-width: 760px;
+    margin: 12px auto;
+}
+.skin-card {
+    background: rgba(0, 0, 0, 0.5);
+    border: 1px solid rgba(255, 255, 255, 0.5);
+    border-radius: 12px;
+    padding: 10px;
+    text-align: center;
+}
+.skin-card.owned { border-color: #66bb6a; }
+.skin-card.equipped {
+    border-color: #ffd54f;
+    box-shadow: 0 0 0 2px rgba(255, 213, 79, 0.5);
+}
+.skin-preview {
+    width: 120px;
+    height: 72px;
+    background: rgba(255, 255, 255, 0.08);
+    border-radius: 8px;
+}
+.skin-name { font-weight: bold; font-size: 16px; margin-top: 6px; }
+.skin-desc { font-size: 12px; opacity: 0.85; min-height: 42px; margin: 4px 0; }
+.skin-price { font-weight: bold; color: #ffd54f; margin-bottom: 6px; }
+.skin-buy-btn {
+    background: #0a7d3b;
+    color: #fff;
+    border: 2px solid rgba(255, 255, 255, 0.7);
+    border-radius: 10px;
+    padding: 8px 14px;
+    font-size: 15px;
+    cursor: pointer;
+    width: 100%;
+}
+.skin-buy-btn:disabled { opacity: 0.5; cursor: default; }
+
+/* Nama skin di slot lobby mabar (mp.css tidak disentuh). */
+.mp-slot-skin { display: block; font-size: 13px; color: #80deea; margin-left: 26px; }
