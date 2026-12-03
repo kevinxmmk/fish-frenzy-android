@@ -1,0 +1,1079 @@
+/* =====================================================================
+   Fish Frenzy — Multiplayer P2P (Mabar)
+   ---------------------------------------------------------------------
+   Mabar 1 room maks 8 orang, tiap player punya nama + title.
+
+   Cara kerja (tanpa server sendiri):
+   - Signaling gratis: PeerJS cloud (0.peerjs.com). Library PeerJS sudah
+     di-vendor lokal (js/peerjs.min.js), jadi yang butuh internet hanya
+     signaling + koneksi antar HP, bukan file gamenya.
+   - Topologi: mesh penuh (setiap player terhubung ke semua player lain).
+     Host = pembuat room, dia yang jadi wasit: dia yang men-simulasikan
+     Ikan Emas (mangsa bersama), dan dia yang memutuskan siapa yang
+     berhasil memakannya kalau dua player berebut mangsa yang sama.
+   - Sinkronisasi: posisi ikan tiap player 10x/detik (state, koordinat
+     dunia absolut — semua player mulai dari titik yang sama), Ikan Emas
+     dari host 5x/detik (snapshot). Papan skor live diurutkan dari ukuran
+     ikan (r) tiap player.
+   - Menang: yang pertama mencapai stage Sea King. Mati dimakan: ikanmu
+     jadi 💀 di layar teman, teman tetap lanjut; Play Again = respawn.
+   - Kalau offline / PeerJS tidak bisa dihubungi: lobby menampilkan
+     pesan jelas, dan mode single-player tetap jalan seperti biasa.
+     File ini TIDAK mengubah file game lain (game.js, sim/, render/,
+     xbox-controller.js): semua hook lewat DOM + variabel global game
+     yang sudah ada, dan semua dijaga FishMP.active === true.
+
+   Catatan adaptasi dari Fish Frenzy (beda dari Feeding Frenzy):
+   - Dunia game ini tak berbatas (infinite sea) dan kamera mengikuti
+     ikanmu; NPC/makanan/plankton tetap di-simulasikan lokal tiap HP
+     (bukan dishare) — yang dishare adalah posisi ikan tiap player dan
+     Ikan Emas dari host. Jadi mabar di sini = berenang bareng di laut
+     yang sama, balapan tumbuh paling besar.
+   - Game ini tidak punya kolom nama dan tidak punya angka skor: nama
+     diisi di lobby, "skor" di papan peringkat adalah ukuran ikan
+     (sizeText + nama stage).
+   - startGame() ada di dalam IIFE game.js (tidak bisa dipanggil dari
+     luar), jadi game dimulai dengan cara meng-klik tombol difficulty
+     di menu — persis seperti yang dilakukan pemain.
+   ===================================================================== */
+
+(function (root) {
+'use strict';
+
+/* ---------------- Konstanta ---------------- */
+var MAX_PLAYERS = 8;
+var STATE_MS = 100;      /* kirim posisi sendiri 10x/detik */
+var PREY_MS = 200;       /* host siarkan Ikan Emas 5x/detik */
+var CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; /* tanpa I, O, 0, 1 */
+var PEER_PREFIX = 'ff-fish-';
+var SLOT_COLORS = ['#ffd54f', '#4fc3f7', '#66bb6a', '#ba68c8',
+                   '#ff8a65', '#80deea', '#f48fb1', '#a5d6a7'];
+var WIN_STAGE = 4;       /* Sea King (STAGES[4]) */
+var GOLD_PREY_COUNT = 3; /* Ikan Emas yang dijaga host */
+var GOLD_PREY_R = 36;
+var GOLD_MEAL_AREA = 1200; /* pertumbuhan (r^2) untuk yang memakan Ikan Emas */
+var GOLD_PREY_SPEED = 45;  /* world unit/detik */
+var SIGNAL_TIMEOUT_MS = 8000;
+var HAS_DOM = typeof document !== 'undefined' && typeof window !== 'undefined';
+
+/* Title yang bisa dipilih tiap player (disimpan di localStorage). */
+var TITLES = [
+    'Pemula',
+    'Pemburu Ikan',
+    'Si Cepat',
+    'Kapten Laut',
+    'Raja Laut',
+    'Hiu Ganas',
+    'Pemburu Harta',
+    'Legenda Samudra'
+];
+
+function clamp(v, a, b) { return v < a ? a : (v > b ? b : v); }
+function rand4() { return Math.floor(Math.random() * 0x10000).toString(16).padStart(4, '0'); }
+function genCode() {
+    var s = '';
+    for (var i = 0; i < 6; i++) s += CODE_ALPHABET[Math.floor(Math.random() * CODE_ALPHABET.length)];
+    return s;
+}
+function cleanName(s) {
+    return String(s == null ? '' : s).replace(/\s+/g, ' ').trim().slice(0, 12);
+}
+function hostIdFor(code) { return (PEER_PREFIX + code + '-host').toLowerCase(); }
+function myPeerId(code) { return (PEER_PREFIX + code + '-' + rand4()).toLowerCase(); }
+function escapeHtml(s) {
+    return String(s).replace(/[&<>"']/g, function (c) {
+        return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+}
+
+/* ---------------- State ---------------- */
+var FishMP = {
+    active: false,          /* true kalau sedang di room (lobby / main) */
+    isHost: false,
+    state: 'off',           /* off | lobby | playing | ended */
+    peer: null,
+    myId: null,
+    roomCode: null,
+    hostId: null,
+    me: { id: null, name: '', title: 'Pemula', slot: 0 },
+    peers: {},              /* id -> {id,name,title,slot,conn,lastState,rx,ry,rheading} */
+    conns: {},              /* id -> DataConnection */
+    prey: {},               /* id -> {id,x,y,r,heading,tx,ty} (Ikan Emas, dari host) */
+    preySeq: 0,
+    preyHistory: {},        /* id -> data Ikan Emas terakhir (buat eat-deny) */
+    pendingEats: {},        /* preyId -> true (makan optimis, nunggu host) */
+    diff: 'medium',
+    gameOverSent: false,
+    winSent: false,
+    endShown: false,
+    winner: null,
+    _peerOpenTimer: null,
+    _stateTimer: null,
+    _preyTimer: null,
+    _rafId: null,
+    _lastStateSent: 0,
+    _PeerClass: null,       /* diisi harness (FakePeer); browser pakai global Peer */
+    game: null              /* game adapter (browser default / fake di harness) */
+};
+root.FishMP = FishMP;
+
+/* ---------------- Game adapter ----------------
+   Satu-satunya tempat yang menyentuh global game. Adapter browser
+   membaca variabel global game (player, gameState, ...) dengan guard
+   typeof — file ini tidak pernah mengasumsikan game sudah termuat.
+   Harness mengganti FishMP.game dengan adapter palsu. */
+function browserGameAdapter() {
+    /* Pola yang sama seperti xbox-controller.js: variabel global game
+       (player, gameState, ...) adalah `let` top-level di script klasik,
+       jadi terlihat sebagai identifier bebas dari script yang dimuat
+       setelahnya; guard typeof mencegah crash kalau game belum termuat
+       atau file ini dites di luar browser. */
+    function readPlayer() {
+        try { return (typeof player === 'undefined') ? null : player; }
+        catch (e) { return null; }
+    }
+    function readGameState() {
+        try { return (typeof gameState === 'undefined') ? null : gameState; }
+        catch (e) { return null; }
+    }
+    return {
+        getState: function () {
+            var p = readPlayer();
+            if (!p) return null;
+            var gs = readGameState();
+            var stage = 0;
+            try { stage = stageIndexForR(p.r); } catch (e) { /* abaikan */ }
+            return {
+                x: p.x, y: p.y, heading: p.heading, r: p.r, stage: stage,
+                alive: !!p.alive && gs === 'playing',
+                paused: gs === 'paused',
+                boosting: !!p.boosting,
+                wag: p.wagPhase || 0,
+                gameState: gs
+            };
+        },
+        applyGrowth: function (area) {
+            try {
+                if (typeof queueGrowth === 'function') { queueGrowth(area); return true; }
+            } catch (e) { /* abaikan */ }
+            var p = readPlayer();
+            if (p) {
+                try {
+                    var maxR = (typeof MAX_R !== 'undefined') ? MAX_R : 500;
+                    p.r = Math.min(maxR, Math.sqrt(Math.max(0, p.r * p.r + area)));
+                    return true;
+                } catch (e) { /* abaikan */ }
+            }
+            return false;
+        },
+        burst: function (x, y, color, n, spread) {
+            try { if (typeof burst === 'function') burst(x, y, color, n, spread); } catch (e) { /* abaikan */ }
+        },
+        banner: function (text) {
+            try { if (typeof showBanner === 'function') showBanner(text); } catch (e) { /* abaikan */ }
+        },
+        mouth: function () {
+            var p = readPlayer();
+            if (!p) return null;
+            try {
+                if (typeof mouthCircle === 'function') return mouthCircle(p.x, p.y, p.r, p.heading);
+            } catch (e) { /* abaikan */ }
+            return { x: p.x + Math.cos(p.heading) * p.r * 0.7, y: p.y + Math.sin(p.heading) * p.r * 0.7, r: p.r * 0.3 };
+        },
+        start: function (diff) {
+            if (!HAS_DOM) return false;
+            var btn = document.querySelector('#menu .btn[data-difficulty="' + diff + '"]');
+            if (!btn) return false;
+            btn.click();
+            return true;
+        },
+        screenPos: function (wx, wy) {
+            try {
+                if (typeof worldToScreen === 'function') return worldToScreen(wx, wy);
+            } catch (e) { /* abaikan */ }
+            return null;
+        },
+        sizeText: function (r) {
+            try { if (typeof sizeText === 'function') return sizeText(r); } catch (e) { /* abaikan */ }
+            return Math.round(r) + ' r';
+        },
+        stageName: function (r) {
+            try {
+                var si = stageIndexForR(r);
+                if (typeof STAGES !== 'undefined' && STAGES[si]) return STAGES[si].name;
+            } catch (e) { /* abaikan */ }
+            return '';
+        }
+    };
+}
+FishMP.game = browserGameAdapter();
+
+/* ---------------- Util DOM ---------------- */
+function $(id) { return HAS_DOM ? document.getElementById(id) : null; }
+function mpStatus(text) {
+    var el = $('mpStatus');
+    if (el) el.textContent = text;
+}
+function mpShow(el, show) { if (el) el.style.display = show ? '' : 'none'; }
+function store(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* abaikan */ } }
+function load(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+
+/* ---------------- Lobby ---------------- */
+function fillTitleSelect() {
+    var sel = $('mpTitle');
+    if (!sel) return;
+    var saved = load('fishFrenzy.mpTitle');
+    sel.innerHTML = '';
+    TITLES.forEach(function (t) {
+        var o = document.createElement('option');
+        o.value = t; o.textContent = t;
+        sel.appendChild(o);
+    });
+    if (saved && TITLES.indexOf(saved) !== -1) sel.value = saved;
+    FishMP.me.title = sel.value || 'Pemula';
+    sel.addEventListener('change', function () {
+        FishMP.me.title = sel.value;
+        store('fishFrenzy.mpTitle', sel.value);
+        renderSlots();
+        broadcast({ t: 'hello', id: FishMP.myId, name: FishMP.me.name, title: FishMP.me.title, slot: FishMP.me.slot });
+    });
+}
+
+function renderSlots() {
+    var box = $('mpSlots');
+    if (!box) return;
+    var all = [{ id: FishMP.myId, name: FishMP.me.name, title: FishMP.me.title, slot: FishMP.me.slot, self: true }];
+    Object.keys(FishMP.peers).forEach(function (id) {
+        var p = FishMP.peers[id];
+        all.push({ id: id, name: p.name, title: p.title, slot: p.slot });
+    });
+    all.sort(function (a, b) { return a.slot - b.slot; });
+    var html = '';
+    for (var s = 0; s < MAX_PLAYERS; s++) {
+        var found = null;
+        for (var i = 0; i < all.length; i++) if (all[i].slot === s) found = all[i];
+        if (found) {
+            html += '<div class="mp-slot mp-slot-full">' +
+                '<span class="mp-slot-num">' + (s + 1) + '</span>' +
+                '<span class="mp-slot-name">' + escapeHtml(found.name) + (found.self ? ' (kamu)' : '') + (s === 0 ? ' 👑' : '') + '</span>' +
+                '<span class="mp-slot-title">' + escapeHtml(found.title) + '</span></div>';
+        } else {
+            html += '<div class="mp-slot mp-slot-empty"><span class="mp-slot-num">' + (s + 1) + '</span>' +
+                '<span class="mp-slot-name">— kosong —</span></div>';
+        }
+    }
+    box.innerHTML = html;
+    var startBtn = $('mpStartBtn');
+    if (startBtn) {
+        startBtn.disabled = !FishMP.isHost;
+        startBtn.textContent = FishMP.isHost ? '▶ Mulai Game (Host)' : '▶ Menunggu host memulai…';
+    }
+}
+
+function renderBoard() {
+    var list = $('mpBoardList');
+    if (!list) return;
+    var rows = buildBoard();
+    list.innerHTML = rows.map(function (r, i) {
+        return '<div class="mp-board-row">' + (i + 1) + '. ' + escapeHtml(r.name) +
+            ' <span class="mp-board-title">' + escapeHtml(r.title) + '</span> — ' + escapeHtml(r.sizeText) +
+            ' · ' + escapeHtml(r.stageName) + (r.alive ? '' : ' 💀') + (r.paused ? ' ⏸' : '') +
+            (r.self ? ' (kamu)' : '') + '</div>';
+    }).join('');
+    mpShow($('mpBoard'), FishMP.state === 'playing');
+}
+
+function buildBoard() {
+    var rows = [];
+    var mine = FishMP.game.getState();
+    rows.push({ name: FishMP.me.name, title: FishMP.me.title,
+        r: mine ? mine.r : 15, sizeText: mine ? FishMP.game.sizeText(mine.r) : '—',
+        stageName: mine ? FishMP.game.stageName(mine.r) : '',
+        alive: mine ? mine.alive : true, paused: mine ? mine.paused : false, self: true });
+    Object.keys(FishMP.peers).forEach(function (id) {
+        var p = FishMP.peers[id];
+        var st = p.lastState;
+        rows.push({ name: p.name, title: p.title, r: st ? st.r : 15,
+            sizeText: st ? FishMP.game.sizeText(st.r) : '—',
+            stageName: st ? FishMP.game.stageName(st.r) : '',
+            alive: st ? st.alive : true, paused: st ? !!st.paused : false });
+    });
+    rows.sort(function (a, b) { return b.r - a.r; });
+    return rows;
+}
+
+/* ---------------- PeerJS: koneksi ---------------- */
+function peerClass() {
+    if (FishMP._PeerClass) return FishMP._PeerClass;
+    if (typeof Peer !== 'undefined') return Peer;
+    return null;
+}
+
+function openLobby() {
+    var nameInput = $('mpName');
+    var name = cleanName(nameInput ? nameInput.value : FishMP.me.name);
+    if (!name) { mpStatus('Isi dulu namamu di kolom atas.'); return; }
+    store('fishFrenzy.mpName', name);
+    FishMP.me.name = name;
+    FishMP.me.title = ($('mpTitle') && $('mpTitle').value) || FishMP.me.title;
+    mpShow($('mpLobby'), true);
+    var myNameEl = $('mpMyName');
+    if (myNameEl) myNameEl.textContent = name;
+    FishMP.active = true;
+    FishMP.state = 'lobby';
+    renderSlots();
+    mpStatus('Pilih Buat Room atau Gabung dengan kode room temanmu.');
+}
+
+function createRoom() {
+    if (!peerClass()) { mpStatus('❌ PeerJS tidak termuat — mabar butuh internet sekali untuk signaling. Coba lagi saat online, atau main sendiri.'); return; }
+    startPeer(genCode(), true);
+}
+
+function joinRoom(code) {
+    if (!peerClass()) { mpStatus('❌ PeerJS tidak termuat — mabar butuh internet sekali untuk signaling. Coba lagi saat online, atau main sendiri.'); return; }
+    code = String(code == null ? ($('mpRoomCode') ? $('mpRoomCode').value : '') : code)
+        .toUpperCase().replace(/[^A-Z0-9]/g, '');
+    if (code.length !== 6) { mpStatus('Kode room harus 6 huruf/angka. Minta kode dari host.'); return; }
+    startPeer(code, false);
+}
+
+function startPeer(code, asHost) {
+    if (FishMP.peer) { try { FishMP.peer.destroy(); } catch (e) { /* abaikan */ } }
+    if (FishMP._peerOpenTimer) { clearTimeout(FishMP._peerOpenTimer); FishMP._peerOpenTimer = null; }
+    FishMP.roomCode = code;
+    FishMP.isHost = asHost;
+    FishMP.hostId = hostIdFor(code);
+    FishMP.myId = asHost ? FishMP.hostId : myPeerId(code);
+    FishMP.me.id = FishMP.myId;
+    FishMP.me.slot = 0;
+    FishMP.peers = {};
+    FishMP.conns = {};
+    FishMP.prey = {};
+    /* Di browser openLobby() sudah menyetel ini lebih dulu; disetel juga
+       di sini supaya API room tetap benar kalau dipanggil langsung. */
+    FishMP.active = true;
+    FishMP.state = 'lobby';
+    mpStatus(asHost ? 'Membuat room ' + code + '…' : 'Mencari room ' + code + '…');
+    var PC = peerClass();
+    var peer = new PC(FishMP.myId, {
+        debug: 0,
+        config: { iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] }
+    });
+    FishMP.peer = peer;
+
+    /* Kalau signaling tidak menjawab (offline / sinyal lemah), jangan
+       gantung di "Membuat room…" selamanya — beri pesan jelas. */
+    var opened = false;
+    FishMP._peerOpenTimer = setTimeout(function () {
+        if (!opened && FishMP.peer === peer) {
+            try { peer.destroy(); } catch (e) { /* abaikan */ }
+            mpStatus('❌ Tidak bisa ke server signaling (butuh internet / sinyal lemah). Coba lagi saat online, atau main sendiri.');
+        }
+    }, SIGNAL_TIMEOUT_MS);
+
+    peer.on('open', function (id) {
+        opened = true;
+        if (FishMP._peerOpenTimer) { clearTimeout(FishMP._peerOpenTimer); FishMP._peerOpenTimer = null; }
+        if (asHost) {
+            mpStatus('Room ' + code + ' jadi! Kasih kode ini ke temanmu, lalu pencet Mulai Game.');
+            mpShow($('mpRoomInfo'), true);
+            var codeEl = $('mpRoomCodeText');
+            if (codeEl) codeEl.textContent = code;
+            renderSlots();
+        } else {
+            mpStatus('Ketemu sinyal… menghubungi host room ' + code + '…');
+            connectTo(FishMP.hostId, true);
+        }
+    });
+    peer.on('connection', function (conn) { wireConn(conn, false); });
+    peer.on('error', function (err) {
+        var type = (err && err.type) || '';
+        if (type === 'unavailable-id') mpStatus('❌ Kode room sudah dipakai orang lain. Buat room dengan kode lain, atau gabung ke room itu.');
+        else if (type === 'peer-unavailable') mpStatus('❌ Room tidak ditemukan — cek lagi kodenya, pastikan host sudah buat room.');
+        else if (type === 'network' || type === 'server-error' || type === 'socket-error' || type === 'socket-closed')
+            mpStatus('❌ Tidak bisa ke server signaling (butuh internet). Coba lagi saat online, atau main sendiri.');
+        else mpStatus('❌ Gagal koneksi (' + type + '). Coba lagi, atau main sendiri.');
+    });
+}
+
+function connectTo(peerId, isHostConn) {
+    if (!FishMP.peer || FishMP.conns[peerId]) return;
+    var conn = FishMP.peer.connect(peerId, {
+        reliable: true,
+        metadata: { name: FishMP.me.name, title: FishMP.me.title }
+    });
+    conn._fishOutgoing = true;
+    conn._fishIsHost = !!isHostConn;
+    wireConn(conn, true);
+}
+
+/* Satu koneksi per pasangan player: kalau dua arah kebuka bersamaan,
+   yang dipertahankan hanya satu — yang id-nya lebih kecil yang menelepon. */
+function wireConn(conn, outgoing) {
+    conn.on('open', function () {
+        var pid = conn.peer;
+        var existing = FishMP.conns[pid];
+        if (existing && existing !== conn && existing.open) {
+            if (outgoing && FishMP.myId > pid) { try { conn.close(); } catch (e) {} return; }
+            if (!outgoing && FishMP.myId < pid) { try { conn.close(); } catch (e) {} return; }
+            try { existing.close(); } catch (e) {}
+        }
+        FishMP.conns[pid] = conn;
+        if (outgoing && pid === FishMP.hostId) {
+            sendTo(conn, { t: 'join', id: FishMP.myId, name: FishMP.me.name, title: FishMP.me.title });
+        } else if (!outgoing) {
+            sendTo(conn, { t: 'hello', id: FishMP.myId, name: FishMP.me.name, title: FishMP.me.title, slot: FishMP.me.slot });
+        }
+    });
+    conn.on('data', function (msg) { handleMessage(conn.peer, msg); });
+    conn.on('close', function () { handlePeerGone(conn.peer); });
+    conn.on('error', function () { handlePeerGone(conn.peer); });
+}
+
+function sendTo(conn, msg) {
+    try { if (conn && conn.open) conn.send(msg); } catch (e) { /* abaikan */ }
+}
+function broadcast(msg, exceptId) {
+    Object.keys(FishMP.conns).forEach(function (id) {
+        if (id !== exceptId) sendTo(FishMP.conns[id], msg);
+    });
+}
+function sendToHost(msg) {
+    if (FishMP.isHost) return;
+    sendTo(FishMP.conns[FishMP.hostId], msg);
+}
+
+/* ---------------- Pesan masuk ---------------- */
+function handleMessage(fromId, msg) {
+    if (!msg || typeof msg.t !== 'string') return;
+    switch (msg.t) {
+        case 'join': onJoin(fromId, msg); break;
+        case 'welcome': onWelcome(msg); break;
+        case 'reject': mpStatus('❌ ' + (msg.reason === 'full' ? 'Room sudah penuh (8 orang).' : msg.reason === 'started' ? 'Game di room ini sudah mulai.' : 'Tidak bisa gabung.')); break;
+        case 'hello': onHello(fromId, msg); break;
+        case 'roster': onRoster(msg); break;
+        case 'state': onState(fromId, msg); break;
+        case 'prey': onPreySnapshot(msg); break;
+        case 'prey-gone': onPreyGone(msg); break;
+        case 'eat': onEatClaim(fromId, msg); break;
+        case 'eat-ok': onEatOk(msg); break;
+        case 'eat-deny': onEatDeny(msg); break;
+        case 'start': onStart(msg); break;
+        case 'win-claim': onWinClaim(fromId, msg); break;
+        case 'win': onWin(msg); break;
+        case 'end': showMpEnd(msg.winner, msg.board); break;
+        case 'new-host': onNewHost(msg); break;
+        case 'bye': handlePeerGone(fromId); break;
+    }
+}
+
+function onJoin(fromId, msg) {
+    if (!FishMP.isHost) return;
+    if (FishMP.state === 'playing' || FishMP.state === 'ended') {
+        sendTo(FishMP.conns[fromId], { t: 'reject', reason: 'started' });
+        return;
+    }
+    var used = Object.keys(FishMP.peers).length + 1; /* + host sendiri */
+    if (used >= MAX_PLAYERS) {
+        sendTo(FishMP.conns[fromId], { t: 'reject', reason: 'full' });
+        return;
+    }
+    var slot = 0;
+    var taken = {};
+    taken[FishMP.me.slot] = true; /* slot host sendiri sudah terisi */
+    Object.keys(FishMP.peers).forEach(function (id) { taken[FishMP.peers[id].slot] = true; });
+    while (taken[slot]) slot++;
+    var p = { id: fromId, name: cleanName(msg.name) || 'Player', title: msg.title || 'Pemula',
+        slot: slot, conn: FishMP.conns[fromId] };
+    FishMP.peers[fromId] = p;
+    var peersList = rosterList();
+    sendTo(FishMP.conns[fromId], { t: 'welcome', you: { id: fromId, slot: slot }, peers: peersList, hostId: FishMP.hostId });
+    broadcast({ t: 'roster', peers: peersList });
+    renderSlots();
+    mpStatus(peersList.length + ' / ' + MAX_PLAYERS + ' player di room. Pencet Mulai Game kalau sudah siap.');
+}
+
+function rosterList() {
+    var list = [{ id: FishMP.myId, name: FishMP.me.name, title: FishMP.me.title, slot: FishMP.me.slot }];
+    Object.keys(FishMP.peers).forEach(function (id) {
+        var p = FishMP.peers[id];
+        list.push({ id: id, name: p.name, title: p.title, slot: p.slot });
+    });
+    return list;
+}
+
+function onWelcome(msg) {
+    FishMP.me.slot = msg.you.slot;
+    (msg.peers || []).forEach(function (p) {
+        if (p.id === FishMP.myId) return;
+        upsertPeer(p);
+        if (p.id !== FishMP.hostId) connectTo(p.id, false);
+    });
+    mpShow($('mpRoomInfo'), true);
+    var codeEl = $('mpRoomCodeText');
+    if (codeEl) codeEl.textContent = FishMP.roomCode;
+    renderSlots();
+    mpStatus('Masuk room! Menunggu host memulai game…');
+}
+
+function onRoster(msg) {
+    var seen = {};
+    (msg.peers || []).forEach(function (p) {
+        if (p.id === FishMP.myId) return;
+        seen[p.id] = true;
+        upsertPeer(p);
+    });
+    Object.keys(FishMP.peers).forEach(function (id) {
+        if (!seen[id] && id !== FishMP.hostId) handlePeerGone(id);
+    });
+    renderSlots();
+}
+
+function upsertPeer(p) {
+    var ex = FishMP.peers[p.id];
+    if (ex) { ex.name = p.name; ex.title = p.title; ex.slot = p.slot; return ex; }
+    var np = { id: p.id, name: cleanName(p.name) || 'Player', title: p.title || 'Pemula',
+        slot: (typeof p.slot === 'number' ? p.slot : 0),
+        conn: FishMP.conns[p.id] || null, lastState: null, rx: null, ry: null, rheading: 0 };
+    FishMP.peers[p.id] = np;
+    return np;
+}
+
+function onHello(fromId, msg) {
+    /* Host hanya kenal player yang sudah diterima lewat onJoin: kalau
+       `hello` balasan dari joiner yang (belum / tidak) diterima langsung
+       dibuatkan entri peer, player ke-9 yang ditolak karena room penuh
+       tetap muncul di daftar (dengan slot 0 yang salah). */
+    if (FishMP.isHost && !FishMP.peers[fromId]) return;
+    upsertPeer({ id: fromId, name: msg.name, title: msg.title, slot: msg.slot });
+    sendTo(FishMP.conns[fromId], { t: 'hello', id: FishMP.myId, name: FishMP.me.name, title: FishMP.me.title, slot: FishMP.me.slot });
+    renderSlots();
+}
+
+function handlePeerGone(id) {
+    if (!id || id === FishMP.myId) return;
+    var wasHost = (id === FishMP.hostId);
+    if (FishMP.conns[id]) { try { FishMP.conns[id].close(); } catch (e) {} delete FishMP.conns[id]; }
+    if (FishMP.peers[id]) delete FishMP.peers[id];
+    renderSlots();
+    if (FishMP.state === 'playing') renderBoard();
+    if (wasHost && FishMP.active && FishMP.state !== 'ended') {
+        /* Host keluar: player dengan id terkecil jadi host baru. */
+        var ids = Object.keys(FishMP.peers).concat([FishMP.myId]).sort();
+        if (ids[0] === FishMP.myId) becomeHost();
+        else mpStatus('Host keluar — menunggu host baru…');
+    }
+}
+
+function becomeHost() {
+    FishMP.isHost = true;
+    FishMP.hostId = FishMP.myId;
+    FishMP.prey = {};
+    FishMP.preySeq = 0;
+    broadcast({ t: 'new-host', id: FishMP.myId });
+    mpStatus('Kamu jadi host baru — Ikan Emas dilanjutkan dari kamu.');
+    renderSlots();
+}
+
+function onNewHost(msg) {
+    FishMP.hostId = msg.id;
+    FishMP.isHost = (msg.id === FishMP.myId);
+    FishMP.prey = {};
+    renderSlots();
+}
+
+/* ---------------- State pemain (10 Hz) + deteksi transisi lokal ---------------- */
+function sendState() {
+    if (!FishMP.active || FishMP.state !== 'playing') return;
+    var st = FishMP.game.getState();
+    if (!st) return;
+    broadcast({ t: 'state', id: FishMP.myId, name: FishMP.me.name, title: FishMP.me.title,
+        slot: FishMP.me.slot, x: st.x, y: st.y, heading: st.heading, r: st.r,
+        stage: st.stage, alive: st.alive, paused: st.paused, boosting: st.boosting,
+        wag: st.wag });
+    pollLocal(st);
+}
+
+/* Melihat perubahan game lokal (mati / menang / respawn) dari state yang
+   dibaca tiap tick — tanpa mengubah game.js sama sekali. */
+function pollLocal(st) {
+    if (FishMP.state !== 'playing') return;
+    if (!st.alive && !FishMP.gameOverSent) {
+        FishMP.gameOverSent = true;
+        if (FishMP.isHost) maybeEndGame();
+    }
+    if (st.alive) FishMP.gameOverSent = false; /* Play Again = respawn */
+    if (st.alive && st.stage >= WIN_STAGE && !FishMP.winSent) {
+        FishMP.winSent = true;
+        if (FishMP.isHost) onWinClaim(FishMP.myId, { id: FishMP.myId, name: FishMP.me.name, title: FishMP.me.title });
+        else sendToHost({ t: 'win-claim', id: FishMP.myId, name: FishMP.me.name, title: FishMP.me.title });
+    }
+}
+
+function onState(fromId, msg) {
+    var p = upsertPeer({ id: fromId, name: msg.name, title: msg.title, slot: msg.slot });
+    p.lastState = msg;
+    if (p.rx === null) { p.rx = msg.x; p.ry = msg.y; p.rheading = msg.heading; }
+    p.tx = msg.x; p.ty = msg.y; p.theading = msg.heading;
+}
+
+/* ---------------- Ikan Emas (mangsa bersama, host = wasit) ---------------- */
+function preyCentroid() {
+    var sx = 0, sy = 0, n = 0;
+    var mine = FishMP.game.getState();
+    if (mine) { sx += mine.x; sy += mine.y; n++; }
+    Object.keys(FishMP.peers).forEach(function (id) {
+        var st = FishMP.peers[id].lastState;
+        if (st && st.alive) { sx += st.x; sy += st.y; n++; }
+    });
+    if (!n) return { x: 0, y: 2700 };
+    return { x: sx / n, y: sy / n };
+}
+
+function spawnGoldPrey() {
+    var c = preyCentroid();
+    var a = Math.random() * Math.PI * 2;
+    var d = 300 + Math.random() * 500;
+    return {
+        id: 'g' + (++FishMP.preySeq),
+        x: c.x + Math.cos(a) * d,
+        y: Math.max(500, Math.min(4900, c.y + Math.sin(a) * d)),
+        r: GOLD_PREY_R, heading: Math.random() * Math.PI * 2,
+        wanderTimer: 1 + Math.random() * 2
+    };
+}
+
+function hostPreyTick(dt) {
+    if (!FishMP.isHost || FishMP.state !== 'playing') return;
+    var ids = Object.keys(FishMP.prey);
+    while (ids.length < GOLD_PREY_COUNT) {
+        var np = spawnGoldPrey();
+        FishMP.prey[np.id] = np;
+        ids.push(np.id);
+    }
+    ids.forEach(function (id) {
+        var pr = FishMP.prey[id];
+        if (!pr) return;
+        pr.wanderTimer -= dt;
+        if (pr.wanderTimer <= 0) {
+            pr.heading += (Math.random() - 0.5) * 2.2;
+            pr.wanderTimer = 1 + Math.random() * 2;
+        }
+        pr.x += Math.cos(pr.heading) * GOLD_PREY_SPEED * dt;
+        pr.y += Math.sin(pr.heading) * GOLD_PREY_SPEED * dt;
+        if (pr.y < 500) { pr.y = 500; pr.heading = -pr.heading; }
+        if (pr.y > 4900) { pr.y = 4900; pr.heading = -pr.heading; }
+    });
+}
+
+function sendPreySnapshot() {
+    if (!FishMP.active || !FishMP.isHost || FishMP.state !== 'playing') return;
+    var list = Object.keys(FishMP.prey).map(function (id) {
+        var pr = FishMP.prey[id];
+        return { id: pr.id, x: pr.x, y: pr.y, r: pr.r, heading: pr.heading };
+    });
+    broadcast({ t: 'prey', list: list });
+}
+
+function onPreySnapshot(msg) {
+    if (FishMP.isHost) return;
+    var seen = {};
+    (msg.list || []).forEach(function (pd) {
+        seen[pd.id] = true;
+        var pr = FishMP.prey[pd.id];
+        if (!pr) {
+            pr = FishMP.prey[pd.id] = { id: pd.id, x: pd.x, y: pd.y, r: pd.r, heading: pd.heading, tx: pd.x, ty: pd.y };
+        } else {
+            pr.tx = pd.x; pr.ty = pd.y; pr.heading = pd.heading; pr.r = pd.r;
+        }
+        pr.misses = 0;
+    });
+    Object.keys(FishMP.prey).forEach(function (id) {
+        var pr = FishMP.prey[id];
+        if (!seen[id]) {
+            pr.misses = (pr.misses || 0) + 1;
+            if (pr.misses >= 2) delete FishMP.prey[id]; /* hilang 2 snapshot = sudah dimakan */
+        }
+    });
+}
+
+function onPreyGone(msg) {
+    delete FishMP.prey[msg.id];
+    delete FishMP.pendingEats[msg.id];
+}
+
+/* Klien: cek mulut sendiri terhadap Ikan Emas, lalu klaim ke host. */
+function tryEatPrey() {
+    if (!FishMP.active || FishMP.state !== 'playing' || FishMP.isHost) return;
+    var mouth = FishMP.game.mouth();
+    if (!mouth) return;
+    Object.keys(FishMP.prey).forEach(function (id) {
+        var pr = FishMP.prey[id];
+        if (FishMP.pendingEats[id]) return;
+        var dx = pr.x - mouth.x, dy = pr.y - mouth.y;
+        if (dx * dx + dy * dy < (mouth.r + pr.r) * (mouth.r + pr.r)) claimEat(pr);
+    });
+}
+
+function claimEat(pr) {
+    if (FishMP.pendingEats[pr.id]) return;
+    FishMP.pendingEats[pr.id] = true;
+    FishMP.preyHistory[pr.id] = { id: pr.id, x: pr.x, y: pr.y, r: pr.r, heading: pr.heading };
+    delete FishMP.prey[pr.id];
+    sendToHost({ t: 'eat', preyId: pr.id, by: FishMP.myId });
+}
+
+/* Host: sahkan klaim makan. Yang pertama sampai yang dapat mangsanya. */
+function onEatClaim(fromId, msg) {
+    if (!FishMP.isHost) return;
+    var pr = FishMP.prey[msg.preyId];
+    if (!pr) {
+        var known = FishMP.preyHistory[msg.preyId];
+        if (known) sendTo(FishMP.conns[fromId], { t: 'eat-deny', preyId: msg.preyId, prey: known });
+        return;
+    }
+    FishMP.preyHistory[msg.preyId] = { id: pr.id, x: pr.x, y: pr.y, r: pr.r, heading: pr.heading };
+    delete FishMP.prey[msg.preyId];
+    broadcast({ t: 'prey-gone', id: msg.preyId, by: fromId });
+    sendTo(FishMP.conns[fromId], { t: 'eat-ok', preyId: msg.preyId, area: GOLD_MEAL_AREA });
+}
+
+function onEatOk(msg) {
+    delete FishMP.pendingEats[msg.preyId];
+    var st = FishMP.game.getState();
+    if (FishMP.game.applyGrowth(msg.area || GOLD_MEAL_AREA) && st) {
+        FishMP.game.burst(st.x, st.y, '#ffd54f', 14, 140);
+        FishMP.game.banner('🐟 Ikan Emas! +tumbuh besar');
+    }
+    sendState();
+}
+
+function onEatDeny(msg) {
+    var id = msg.preyId;
+    if (!FishMP.pendingEats[id]) return;
+    delete FishMP.pendingEats[id];
+    var pd = msg.prey || FishMP.preyHistory[id];
+    if (pd) FishMP.prey[id] = { id: id, x: pd.x, y: pd.y, r: pd.r, heading: pd.heading, tx: pd.x, ty: pd.y, misses: 0 };
+    sendState();
+}
+
+/* ---------------- Alur game ---------------- */
+function hostStartGame() {
+    if (!FishMP.isHost) return;
+    broadcast({ t: 'start', diff: FishMP.diff });
+    enterPlaying();
+}
+
+function onStart(msg) {
+    if (FishMP.state === 'playing') return;
+    if (msg.diff) FishMP.diff = msg.diff;
+    enterPlaying();
+}
+
+function enterPlaying() {
+    FishMP.state = 'playing';
+    FishMP.gameOverSent = false;
+    FishMP.winSent = false;
+    FishMP.endShown = false;
+    mpShow($('mpLobby'), false);
+    mpShow($('mpBoard'), true);
+    renderBoard();
+    FishMP.game.start(FishMP.diff); /* klik tombol difficulty di menu */
+    if (HAS_DOM) startLoops();
+    sendState();
+}
+
+function startLoops() {
+    stopMpLoops();
+    FishMP._stateTimer = setInterval(function () { tick(STATE_MS / 1000); }, STATE_MS);
+    FishMP._preyTimer = setInterval(function () {
+        hostPreyTick(PREY_MS / 1000);
+        sendPreySnapshot();
+    }, PREY_MS);
+    if (typeof requestAnimationFrame === 'function') {
+        var loop = function () {
+            renderFrame();
+            if (FishMP.active && FishMP.state === 'playing') FishMP._rafId = requestAnimationFrame(loop);
+        };
+        FishMP._rafId = requestAnimationFrame(loop);
+    }
+}
+
+function stopMpLoops() {
+    if (FishMP._stateTimer) { clearInterval(FishMP._stateTimer); FishMP._stateTimer = null; }
+    if (FishMP._preyTimer) { clearInterval(FishMP._preyTimer); FishMP._preyTimer = null; }
+    if (FishMP._rafId && typeof cancelAnimationFrame === 'function') { cancelAnimationFrame(FishMP._rafId); FishMP._rafId = null; }
+}
+
+/* Satu tick: dipakai interval browser DAN harness (tanpa DOM). */
+function tick(dt) {
+    sendState();
+    hostPreyTick(dt);
+    tryEatPrey();
+    if (FishMP.isHost && FishMP.state === 'playing') sendPreySnapshot();
+    if (FishMP.state === 'playing') renderBoardThrottled();
+}
+var _lastBoardRender = 0;
+function renderBoardThrottled() {
+    var now = Date.now();
+    if (now - _lastBoardRender > 500) { _lastBoardRender = now; renderBoard(); }
+}
+
+function onWinClaim(fromId, msg) {
+    if (!FishMP.isHost || FishMP.endShown) return;
+    var winner = { id: fromId, name: msg.name, title: msg.title };
+    var board = buildBoard();
+    broadcast({ t: 'win', winner: winner, board: board });
+    finishGame(winner, board);
+}
+function onWin(msg) {
+    if (FishMP.endShown) return;
+    finishGame(msg.winner, msg.board);
+}
+function maybeEndGame() {
+    var st = FishMP.game.getState();
+    var anyAlive = !!(st && st.alive);
+    Object.keys(FishMP.peers).forEach(function (id) {
+        var s = FishMP.peers[id].lastState;
+        if (s && s.alive) anyAlive = true;
+    });
+    if (!anyAlive) {
+        var board = buildBoard();
+        broadcast({ t: 'end', winner: board.length ? board[0] : null, board: board });
+        showMpEnd(board.length ? board[0] : null, board);
+    }
+}
+function finishGame(winner, board) {
+    stopMpLoops();
+    FishMP.state = 'ended';
+    FishMP.winner = winner;
+    showMpEnd(winner, board);
+}
+function showMpEnd(winner, board) {
+    if (FishMP.endShown) return;
+    FishMP.endShown = true;
+    FishMP.state = 'ended';
+    stopMpLoops();
+    var box = $('mpEndBoard');
+    if (box) {
+        box.innerHTML = '<div class="mp-end-winner">🏆 Pemenang: <b>' + escapeHtml(winner ? winner.name : '—') + '</b>' +
+            (winner && winner.title ? ' <span class="mp-board-title">' + escapeHtml(winner.title) + '</span>' : '') + '</div>' +
+            (board || []).map(function (r, i) {
+                return '<div class="mp-board-row">' + (i + 1) + '. ' + escapeHtml(r.name) +
+                    ' <span class="mp-board-title">' + escapeHtml(r.title) + '</span> — ' + escapeHtml(r.sizeText || '') +
+                    ' · ' + escapeHtml(r.stageName || '') + '</div>';
+            }).join('');
+    }
+    mpShow($('mpEnd'), true);
+    mpShow($('mpBoard'), false);
+}
+
+/* ---------------- Gambar ikan remote + Ikan Emas (canvas overlay) ---------------- */
+function mpCanvas() {
+    if (!HAS_DOM) return null;
+    var cv = $('mpFx');
+    if (!cv) return null;
+    if (cv.width !== window.innerWidth || cv.height !== window.innerHeight) {
+        cv.width = window.innerWidth;
+        cv.height = window.innerHeight;
+    }
+    return cv;
+}
+
+function drawFishShape(ctx, x, y, rPx, heading, color, wag) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(heading);
+    var tail = Math.sin(wag || 0) * rPx * 0.25;
+    ctx.fillStyle = color;
+    ctx.beginPath(); /* ekor */
+    ctx.moveTo(-rPx * 0.7, 0);
+    ctx.lineTo(-rPx * 1.6, -rPx * 0.55 + tail);
+    ctx.lineTo(-rPx * 1.6, rPx * 0.55 + tail);
+    ctx.closePath();
+    ctx.fill();
+    ctx.beginPath(); /* badan */
+    ctx.ellipse(0, 0, rPx, rPx * 0.55, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,0.85)'; /* mata */
+    ctx.beginPath();
+    ctx.arc(rPx * 0.55, -rPx * 0.18, Math.max(1.5, rPx * 0.09), 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#04283d';
+    ctx.beginPath();
+    ctx.arc(rPx * 0.58, -rPx * 0.18, Math.max(1, rPx * 0.05), 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+}
+
+function drawLabel(ctx, x, y, name, title, color) {
+    ctx.font = 'bold 13px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = 'rgba(0,0,0,0.7)';
+    ctx.strokeText(name, x, y);
+    ctx.fillStyle = color;
+    ctx.fillText(name, x, y);
+    ctx.font = '11px sans-serif';
+    ctx.strokeText(title, x, y + 14);
+    ctx.fillStyle = '#fff';
+    ctx.fillText(title, x, y + 14);
+}
+
+function renderFrame() {
+    var cv = mpCanvas();
+    if (!cv || FishMP.state !== 'playing') return;
+    var ctx = cv.getContext('2d');
+    if (!ctx) return;
+    var W = cv.width, H = cv.height;
+    ctx.clearRect(0, 0, W, H);
+    var zoom = 1;
+    try { if (typeof currentZoom === 'function') zoom = currentZoom(); } catch (e) { /* abaikan */ }
+
+    /* Ikan Emas (dari host) */
+    Object.keys(FishMP.prey).forEach(function (id) {
+        var pr = FishMP.prey[id];
+        if (pr.tx !== undefined) { pr.x += (pr.tx - pr.x) * 0.3; pr.y += (pr.ty - pr.y) * 0.3; }
+        var sp = FishMP.game.screenPos(pr.x, pr.y);
+        if (!sp) return;
+        var rPx = Math.max(6, pr.r * sp.z);
+        ctx.save();
+        ctx.shadowColor = '#ffd54f';
+        ctx.shadowBlur = 14;
+        drawFishShape(ctx, sp.x, sp.y, rPx, pr.heading, '#ffd54f', performance.now() / 300);
+        ctx.restore();
+        ctx.font = 'bold 12px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = 'rgba(0,0,0,0.7)';
+        ctx.strokeText('★ Ikan Emas', sp.x, sp.y - rPx - 6);
+        ctx.fillStyle = '#ffd54f';
+        ctx.fillText('★ Ikan Emas', sp.x, sp.y - rPx - 6);
+    });
+
+    /* Ikan teman + panah tepi layar kalau dia di luar pandangan */
+    Object.keys(FishMP.peers).forEach(function (id) {
+        var p = FishMP.peers[id];
+        var st = p.lastState;
+        if (!st) return;
+        if (p.rx === null) { p.rx = st.x; p.ry = st.y; }
+        p.rx += (st.x - p.rx) * 0.4;
+        p.ry += (st.y - p.ry) * 0.4;
+        p.rheading = st.heading;
+        var sp = FishMP.game.screenPos(p.rx, p.ry);
+        if (!sp) return;
+        var rPx = Math.max(6, st.r * sp.z);
+        var color = SLOT_COLORS[p.slot % SLOT_COLORS.length];
+        var onScreen = sp.x > -80 && sp.x < W + 80 && sp.y > -80 && sp.y < H + 80;
+        if (onScreen) {
+            ctx.globalAlpha = st.alive ? 1 : 0.35;
+            drawFishShape(ctx, sp.x, sp.y, rPx, st.heading, color, (st.wag || 0) + performance.now() / 500);
+            ctx.globalAlpha = 1;
+            drawLabel(ctx, sp.x, sp.y - rPx - 8, p.name, p.title + (st.alive ? '' : ' 💀') + (st.paused ? ' ⏸' : ''), color);
+        } else {
+            var ex = clamp(sp.x, 30, W - 30), ey = clamp(sp.y, 30, H - 30);
+            var ang = Math.atan2(sp.y - ey, sp.x - ex);
+            ctx.save();
+            ctx.translate(ex, ey);
+            ctx.rotate(ang);
+            ctx.fillStyle = color;
+            ctx.beginPath();
+            ctx.moveTo(12, 0); ctx.lineTo(-8, -8); ctx.lineTo(-8, 8);
+            ctx.closePath();
+            ctx.fill();
+            ctx.restore();
+            drawLabel(ctx, ex, ey - 14, p.name, p.title, color);
+        }
+    });
+
+    /* Label nama + title di atas ikan sendiri */
+    var mine = FishMP.game.getState();
+    if (mine && mine.alive) {
+        var mp = FishMP.game.screenPos(mine.x, mine.y);
+        if (mp) drawLabel(ctx, mp.x, mp.y - Math.max(6, mine.r * mp.z) - 8,
+            FishMP.me.name, FishMP.me.title, '#ffffff');
+    }
+}
+
+/* ---------------- Tombol lobby ---------------- */
+function bindMpButtons() {
+    if (!HAS_DOM) return;
+    var mpBtn = $('mpBtn');
+    if (mpBtn) mpBtn.addEventListener('click', function () { openLobby(); });
+    var createBtn = $('mpCreateBtn');
+    if (createBtn) createBtn.addEventListener('click', createRoom);
+    var joinBtn = $('mpJoinBtn');
+    if (joinBtn) joinBtn.addEventListener('click', function () { joinRoom(); });
+    var startBtn = $('mpStartBtn');
+    if (startBtn) startBtn.addEventListener('click', hostStartGame);
+    var leaveBtn = $('mpLeaveBtn');
+    if (leaveBtn) leaveBtn.addEventListener('click', function () { location.reload(); });
+    var copyBtn = $('mpCopyBtn');
+    if (copyBtn) copyBtn.addEventListener('click', function () {
+        var code = FishMP.roomCode || '';
+        function done(ok) { mpStatus(ok ? 'Kode room disalin: ' + code : 'Kode room: ' + code + ' (salin manual)'); }
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(code).then(function () { done(true); }, function () { done(false); });
+        } else done(false);
+    });
+    var endBtn = $('mpEndBtn');
+    if (endBtn) endBtn.addEventListener('click', function () { location.reload(); });
+    var diffBtns = document.querySelectorAll('#mpLobby .btn[data-mp-diff]');
+    diffBtns.forEach(function (b) {
+        b.addEventListener('click', function () {
+            FishMP.diff = b.dataset.mpDiff;
+            diffBtns.forEach(function (x) { x.classList.toggle('active', x === b); });
+        });
+    });
+    window.addEventListener('beforeunload', function () {
+        try { broadcast({ t: 'bye', id: FishMP.myId }); } catch (e) { /* abaikan */ }
+    });
+}
+
+function leaveRoom() {
+    try { broadcast({ t: 'bye', id: FishMP.myId }); } catch (e) { /* abaikan */ }
+    stopMpLoops();
+    if (FishMP.peer) { try { FishMP.peer.destroy(); } catch (e) { /* abaikan */ } }
+    FishMP.peer = null;
+    FishMP.active = false;
+    FishMP.isHost = false;
+    FishMP.state = 'off';
+    FishMP.peers = {};
+    FishMP.conns = {};
+    FishMP.prey = {};
+}
+
+/* ---------------- API publik (dipakai harness + tombol) ---------------- */
+FishMP.openLobby = openLobby;
+FishMP.createRoom = createRoom;
+FishMP.joinRoom = joinRoom;
+FishMP.hostStartGame = hostStartGame;
+FishMP.onLocalGameStart = function () { /* transisi dideteksi pollLocal di tick */ };
+FishMP.tick = tick;
+FishMP.sendState = sendState;
+FishMP.hostPreyTick = hostPreyTick;
+FishMP.sendPreySnapshot = sendPreySnapshot;
+FishMP.tryEatPrey = tryEatPrey;
+FishMP.claimEat = claimEat;
+FishMP.sendToHost = sendToHost;
+FishMP.leaveRoom = leaveRoom;
+FishMP.renderFrame = renderFrame;
+FishMP.TITLES = TITLES;
+FishMP.MAX_PLAYERS = MAX_PLAYERS;
+FishMP.WIN_STAGE = WIN_STAGE;
+/* Hook test saja: ubah timeout signaling (default 8000 ms). */
+FishMP._setSignalTimeoutMs = function (ms) { SIGNAL_TIMEOUT_MS = ms; };
+
+/* ---------------- Init (browser saja) ---------------- */
+if (HAS_DOM) {
+    fillTitleSelect();
+    try {
+        var savedName = load('fishFrenzy.mpName');
+        var nameInput = $('mpName');
+        if (savedName && nameInput && !nameInput.value) nameInput.value = savedName;
+    } catch (e) { /* abaikan */ }
+    bindMpButtons();
+}
+
+})(typeof window !== 'undefined' ? window : globalThis);

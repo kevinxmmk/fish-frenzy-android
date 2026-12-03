@@ -41,6 +41,24 @@ Feeding Frenzy kami sebelumnya.
 - **Landscape**: activity dipaksa `sensorLandscape`, fullscreen imersif.
 - Gameplay, level, suara, dan aturan tidak diubah.
 
+## Mabar Online (Multiplayer P2P) — 1 room 8 orang, nama + title
+
+Mabar tanpa server sendiri: signaling gratis PeerJS cloud, koneksi langsung
+antar HP (WebRTC DataChannel, mesh penuh). 1 room maks **8 orang**, tiap
+player punya **nama + title** (8 pilihan: Pemula, Pemburu Ikan, Si Cepat,
+Kapten Laut, Raja Laut, Hiu Ganas, Pemburu Harta, Legenda Samudra).
+
+Cara main: isi nama di menu → **👥 Mabar Online** → pilih title +
+difficulty → **Buat Room** (host) atau ketik kode room → **Gabung**.
+Host pencet **▶ Mulai Game**, semua main bareng: ikan teman kelihatan
+dengan nama + title di atasnya (panah di tepi layar kalau dia di luar
+pandangan), papan skor live diurutkan dari ukuran ikan, dan ada
+**Ikan Emas ★** yang dijaga host — siapa yang duluan memakannya yang
+dapat bonus tumbuh besar. Yang pertama mencapai **Sea King** menang.
+
+Detail desain, cara test mabar 2 HP, dan batasan: lihat
+[`MULTIPLAYER.md`](MULTIPLAYER.md).
+
 ## Cara build APK (tanpa PC, lewat GitHub)
 1. Push seluruh isi folder ini ke repo `kevinxmmk/fish-frenzy-android`,
    branch `main`.

@@ -13,9 +13,11 @@
 <meta name="theme-color" content="#04283d">
 <link rel="stylesheet" href="styles.css?v=12">
 <link rel="stylesheet" href="xbox-controller.css?v=1">
+<link rel="stylesheet" href="css/mp.css?v=1">
 </head>
 <body>
 <canvas id="game"></canvas>
+<canvas id="mpFx"></canvas>
 
 <div id="hud">
   <div class="size" id="sizeText">10 g · 10 cm</div>
@@ -61,6 +63,12 @@
     <div class="btnRow recordsRow" id="recordsRow" hidden>
       <button class="btn secondary" id="aboutToggle">Show description</button>
       <button class="btn secondary" id="clearRecords">Clear records</button>
+    </div>
+    <!-- Nama + Mabar Online (multiplayer P2P, 1 room 8 orang). -->
+    <div class="mp-name-row">
+      <label class="mp-label" for="mpName">Nama:</label>
+      <input class="mp-input" id="mpName" maxlength="12" placeholder="Nama ikanku" autocomplete="off">
+      <button class="btn" id="mpBtn" type="button">👥 Mabar Online</button>
     </div>
     <p class="choose">Choose difficulty:</p>
     <div class="btnRow">
@@ -126,6 +134,48 @@
   </div>
 </div>
 
+<!-- Lobby Mabar Online (multiplayer P2P). -->
+<div id="mpLobby" hidden>
+  <h1 class="mp-h">👥 Mabar Online</h1>
+  <p class="mp-sub">Halo, <b id="mpMyName">Player</b>! 1 room maks 8 orang. Mabar butuh internet (signaling PeerJS).</p>
+  <div class="mp-row">
+    <label class="mp-label" for="mpTitle">Title:</label>
+    <select class="mp-select" id="mpTitle"></select>
+    <span class="mp-label">Difficulty:</span>
+    <button class="btn mp-btn mp-btn-diff" data-mp-diff="easy" type="button">Easy</button>
+    <button class="btn mp-btn mp-btn-diff active" data-mp-diff="medium" type="button">Medium</button>
+    <button class="btn mp-btn mp-btn-diff" data-mp-diff="hard" type="button">Hard</button>
+  </div>
+  <div class="mp-row">
+    <button class="mp-btn" id="mpCreateBtn" type="button">＋ Buat Room</button>
+    <input class="mp-input mp-input-code" id="mpRoomCode" maxlength="6" placeholder="KODE ROOM" autocomplete="off">
+    <button class="mp-btn" id="mpJoinBtn" type="button">➜ Gabung</button>
+  </div>
+  <div class="mp-roominfo" id="mpRoomInfo" style="display:none">
+    Kode room: <b id="mpRoomCodeText">—</b>
+    <button class="mp-btn mp-btn-small" id="mpCopyBtn" type="button">Salin Kode</button>
+  </div>
+  <div class="mp-slots" id="mpSlots"></div>
+  <div class="mp-row">
+    <button class="mp-btn mp-btn-start" id="mpStartBtn" type="button" disabled>▶ Menunggu host memulai…</button>
+    <button class="mp-btn" id="mpLeaveBtn" type="button">Keluar</button>
+  </div>
+  <div class="mp-status" id="mpStatus"></div>
+  <p class="mp-note">Yang pertama mencapai Sea King menang. Rebutan Ikan Emas (★, warna emas) diputuskan host — yang duluan sampai yang dapat. Pause (⏸ / Esc / tombol B) hanya menjeda game kamu sendiri, teman tetap main. Keluar / reload = keluar room.</p>
+</div>
+
+<!-- Papan skor live selama mabar. -->
+<div id="mpBoard" hidden><div id="mpBoardList"></div></div>
+
+<!-- Layar akhir mabar. -->
+<div id="mpEnd" hidden>
+  <h1 class="mp-h">🏆 Mabar Selesai</h1>
+  <div id="mpEndBoard"></div>
+  <div class="mp-row">
+    <button class="mp-btn" id="mpEndBtn" type="button">Kembali ke Menu</button>
+  </div>
+</div>
+
 <canvas id="fx"></canvas>
 
 <script src="data/icons.js?v=1"></script>
@@ -162,5 +212,7 @@
 <script src="ui/sounds.js?v=1"></script>
 <script src="game.js?v=55"></script>
 <script src="xbox-controller.js?v=1"></script>
+<script src="js/peerjs.min.js?v=1"></script>
+<script src="js/multiplayer.js?v=1"></script>
 </body>
 </html>
