@@ -24,9 +24,22 @@ function showMilestoneDialog(kind) {
   GameEvents.emit('milestone', { kind, epic: m.epic });
 }
 
+// Ledekan kalau mati kegigit: hanya untuk kematian karena dimakan ikan lain.
+// Penyebab lain (misal ditangkap camar) tetap pakai judul biasa tanpa ledekan.
+var EATEN_REASON = 'Kamu dimakan!';
+var EATEN_ROAST = 'WOILAH MATI CIK, DASAR SKILL ISUE';
+
 function showGameOver(reason) {
   document.getElementById('gameOverTitle').textContent = '💀 ' + reason;
+  var roast = document.getElementById('gameOverRoast');
+  if (reason === EATEN_REASON) {
+    roast.textContent = EATEN_ROAST;
+    roast.hidden = false;
+  } else {
+    roast.textContent = '';
+    roast.hidden = true;
+  }
   document.getElementById('gameOverText').textContent =
-    'Your result: ' + sizeText(player.r) + ', stage: ' + STAGES[stageIndexForR(player.r)].name + ' (' + difficulty.label + ')';
+    'Hasilmu: ' + sizeText(player.r) + ', tahap: ' + STAGES[stageIndexForR(player.r)].name + ' (' + difficulty.label + ')';
   showPanel('gameOver');
 }

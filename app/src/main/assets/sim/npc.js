@@ -244,7 +244,7 @@ function npcsEat(dt) {
       if (o === n || o.air || n.r <= o.r * EAT_MARGIN) continue;
       if (dist(n.x, n.y, o.x, o.y) > (n.r + o.r) * 1.7) continue;
       m = m || [mouthCircle(n.x, n.y, n.r, n.heading)];
-      if (circlesOverlap(m, fishCircles(o.x, o.y, o.r, o.heading))) {
+      if (mouthHitsFish(m[0], o)) {
         queueGrowth(o.r * o.r * NPC_MEAL, n);
         if (onScreenX(o.x, o.r * 2)) burst(o.x, o.y, '#ff8a65', 10, 110);
         npcs.splice(b, 1);

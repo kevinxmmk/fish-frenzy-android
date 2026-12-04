@@ -14,6 +14,7 @@ function sceneToScreen(cam, wx, wy) {
 
 const SEAWEED_COLORS = ['#2e7d32', '#388e3c', '#558b2f', '#1b5e20', '#7c8c2a', '#8d6e63', '#ad1457'];
 const STARFISH_COLORS = ['#ff7043', '#ffb74d', '#f06292', '#ba68c8'];
+const CORAL_COLORS = ['#ff7f7f', '#ff9e64', '#e58bb1', '#b388ff', '#ff6f61', '#f06292'];
 const DECOR_CELL = 64;
 
 // ---------- Water surface ----------
@@ -36,7 +37,8 @@ function waterDepthFrac(cam, screenY) {
   return clamp((wy - cam.surfaceY) / (cam.floorY - cam.surfaceY), 0, 1);
 }
 function waterRGB(df) {
-  return `rgb(${Math.round(lerp(112, 3, df))},${Math.round(lerp(208, 10, df))},${Math.round(lerp(236, 24, df))})`;
+  // deeper blue than before: bright just under the surface, almost midnight at the floor
+  return `rgb(${Math.round(lerp(118, 2, df))},${Math.round(lerp(212, 14, df))},${Math.round(lerp(240, 38, df))})`;
 }
 
 function drawWater(ctx, cam) {
@@ -76,14 +78,14 @@ function drawWater(ctx, cam) {
 
   // drifting motes on a slower parallax layer
   if (cam.gfx.flat) { ctx.restore(); return; }
-  const P = 0.5, cell = 90;
+  const P = 0.5, cell = 85;
   const ox = cam.x * P, oy = cam.y * P;
   const ix0 = Math.floor((ox - W / 2) / cell) - 1, ix1 = Math.floor((ox + W / 2) / cell) + 1;
   const iy0 = Math.floor((oy - H / 2) / cell) - 1, iy1 = Math.floor((oy + H / 2) / cell) + 1;
   for (let ix = ix0; ix <= ix1; ix++) {
     for (let iy = iy0; iy <= iy1; iy++) {
       const h = hash1(ix * 73.1 + iy * 19.7);
-      if (h > 0.55) continue;
+      if (h > 0.62) continue;
       const px = (ix + hash1(ix * 11.3 + iy * 47.9)) * cell - ox + W / 2 + Math.sin(t * 0.4 + h * 20) * 8;
       const py = (iy + hash1(ix * 29.1 + iy * 5.3)) * cell - oy + H / 2 + Math.cos(t * 0.3 + h * 13) * 6;
       ctx.fillStyle = waterDepthFrac(cam, py) > 0.6
@@ -92,6 +94,38 @@ function drawWater(ctx, cam) {
       ctx.beginPath();
       ctx.arc(px, py, 0.8 + h * 1.8, 0, Math.PI * 2);
       ctx.fill();
+    }
+  }
+
+  // ambient bubbles: stateless like the motes — each hash cell may hold one bubble that rises
+  // slowly and loops back to the bottom of its cell, so the water always feels alive without
+  // any per-frame state or spawning cost. Only under the surface.
+  if (sy < H) {
+    const BCELL = 130, BP = 0.6;
+    const bx0 = Math.floor((cam.x * BP - W / 2) / BCELL) - 1, bx1 = Math.floor((cam.x * BP + W / 2) / BCELL) + 1;
+    const by0 = Math.floor((cam.y * BP - H / 2) / BCELL) - 1, by1 = Math.floor((cam.y * BP + H / 2) / BCELL) + 1;
+    ctx.lineWidth = 1;
+    for (let ix = bx0; ix <= bx1; ix++) {
+      for (let iy = by0; iy <= by1; iy++) {
+        const h = hash1(ix * 41.7 + iy * 17.3);
+        if (h > 0.5) continue;
+        const rise = (t * (16 + h * 24) + h * BCELL) % BCELL;
+        const px = (ix + hash1(ix * 13.9 + iy * 31.1)) * BCELL - cam.x * BP + W / 2 + Math.sin(t * 1.5 + h * 9) * 4;
+        const py = (iy + 1) * BCELL - rise - cam.y * BP + H / 2;
+        if (px < -8 || px > W + 8 || py < -8 || py > H + 8) continue;
+        const R = 1 + h * 2.5;
+        const a = 0.35 * (1 - rise / BCELL * 0.5);
+        ctx.strokeStyle = `rgba(220,245,255,${a})`;
+        ctx.fillStyle = `rgba(220,245,255,${a * 0.25})`;
+        ctx.beginPath();
+        ctx.arc(px, py, R, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = `rgba(255,255,255,${a * 0.9})`;
+        ctx.beginPath();
+        ctx.arc(px - R * 0.35, py - R * 0.35, R * 0.25, 0, Math.PI * 2);
+        ctx.fill();
+      }
     }
   }
   ctx.restore();
@@ -415,7 +449,7 @@ function drawSunRays(ctx, cam, y0) {
 
     const speed = 0.08 + hash1(i * 6.6) * 0.15;   // fade cycle of ~4-12 s
     const pulse = 0.5 - 0.5 * Math.cos(t * speed * Math.PI * 2 + hash1(i * 4.4) * 6.28);
-    const alpha = 0.24 * strength * Math.pow(pulse, 1.2) * (0.6 + 0.4 * hash1(i * 8.8));
+    const alpha = 0.3 * strength * Math.pow(pulse, 1.2) * (0.6 + 0.4 * hash1(i * 8.8));
     if (alpha < 0.003) continue;
 
     const x = (i + hash1(i * 7.3)) * RAY_CELL - shift + W / 2;
@@ -565,6 +599,40 @@ function drawShell(ctx, cam, x, y, r, color) {
   }
 }
 
+// Coral: a little branching colony rooted on the sand. A few round-capped strokes per branch
+// plus a bright polyp dot at each tip — cheap, and it makes the seabed read as a reef, not a desert.
+function drawCoral(ctx, cam, cx, s, seed) {
+  const base = sceneToScreen(cam, cx, cam.floorY + 2);
+  const color = CORAL_COLORS[Math.floor(hash1(seed * 3.3) * CORAL_COLORS.length)];
+  const branches = 3 + Math.floor(hash1(seed * 5.1) * 3);
+  ctx.lineCap = 'round';
+  for (let b = 0; b < branches; b++) {
+    const lean = (hash1(seed * 7.7 + b) - 0.5) * s * 1.6;
+    const h = s * (0.7 + hash1(seed * 2.9 + b) * 0.7);
+    const topX = base.x + lean * cam.z, topY = base.y - h * cam.z;
+    ctx.strokeStyle = shade(color, -0.12);
+    ctx.lineWidth = Math.max(1.5, s * 0.16 * cam.z);
+    ctx.beginPath();
+    ctx.moveTo(base.x, base.y);
+    ctx.quadraticCurveTo(base.x + lean * 0.3 * cam.z, base.y - h * 0.55 * cam.z, topX, topY);
+    ctx.stroke();
+    // one small side twig halfway up the branch
+    const mx = base.x + lean * 0.18 * cam.z, my = base.y - h * 0.5 * cam.z;
+    const twigLean = (hash1(seed * 4.4 + b) - 0.5) * s * 0.7 * cam.z;
+    ctx.lineWidth = Math.max(1, s * 0.09 * cam.z);
+    ctx.beginPath();
+    ctx.moveTo(mx, my);
+    ctx.quadraticCurveTo(mx + twigLean * 0.5, my - h * 0.2 * cam.z, mx + twigLean, my - h * 0.35 * cam.z);
+    ctx.stroke();
+    // bright polyp dot at the tip
+    ctx.fillStyle = 'rgba(255,255,255,0.55)';
+    ctx.beginPath();
+    ctx.arc(topX, topY, Math.max(1, s * 0.07 * cam.z), 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.lineCap = 'butt';
+}
+
 function drawSeabed(ctx, cam) {
   const { W, H, z } = cam;
   const floorY = sceneToScreen(cam, 0, cam.floorY).y;
@@ -617,7 +685,7 @@ function drawSeabed(ctx, cam) {
     }
   }
 
-  // rocks, starfish and shells sit on top of the sand
+  // rocks, starfish, shells and coral sit on top of the sand
   for (let i = i0; i <= i1; i++) {
     const h = hash1(i * 1.37);
     const cx = (i + 0.5 + (hash1(i * 8.3) - 0.5) * 0.6) * DECOR_CELL;
@@ -631,6 +699,8 @@ function drawSeabed(ctx, cam) {
     } else if (h >= 0.78 && h < 0.83) {
       drawShell(ctx, cam, cx, cam.floorY + 10 + hash1(i * 2.4) * 10, 5 + hash1(i * 3.9) * 4,
         `hsl(${20 + hash1(i * 7.1) * 30},60%,${70 + hash1(i * 7.9) * 15}%)`);
+    } else if (h >= 0.83 && h < 0.9 && cam.gfx.coral) {
+      drawCoral(ctx, cam, cx, 14 + hash1(i * 4.9) * 30, i * 17.3);
     }
   }
 }

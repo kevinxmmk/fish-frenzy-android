@@ -90,3 +90,30 @@ function circlesHitPoint(circles, x, y, r) {
   for (const p of circles) if (dist(p.x, p.y, x, y) < p.r + r) return true;
   return false;
 }
+
+// ---------- Mouth vs body: eating from any side ----------
+// Why the old test felt like "only the head and the tail count": it tested the mouth circle against
+// the small FISH_HIT circles, which sit on the body axis and only reach 0.56r at mid-body, while the
+// drawn body (fishBodyPath in render.js) bulges to ~0.72r at the belly. Head-on the mouth met the head
+// circle early and from behind it met the tail circle, but ramming the flank needed the mouth to push
+// ~0.16r INTO the visible body before any circle pair overlapped — so side bites looked ignored.
+// Eating now tests the mouth circle against the whole edible body: one ellipse (BODY_ELLIPSE) matching
+// the drawn body, plus the tail fin kept as its old circle. Only the mouth eats: a prey touching the
+// eater's tail or flank is NOT eaten, and the size rule (EAT_MARGIN, checked by the caller) is untouched.
+function mouthHitsFish(mouth, prey) {
+  // Tail fin: thin and wagging, kept as the old circle — a mouth that only clips the fin still counts
+  const tc = Math.cos(prey.heading), ts = Math.sin(prey.heading);
+  if (dist(mouth.x, mouth.y,
+      prey.x + tc * TAIL_HIT[0] * prey.r, prey.y + ts * TAIL_HIT[0] * prey.r) < mouth.r + TAIL_HIT[1] * prey.r) return true;
+  // Body ellipse, in the prey's own frame (x along the body, y across it), in units of prey.r
+  const c = Math.cos(-prey.heading), s = Math.sin(-prey.heading);
+  const dx = mouth.x - prey.x, dy = mouth.y - prey.y;
+  const lx = (dx * c - dy * s) / prey.r;
+  const ly = (dx * s + dy * c) / prey.r;
+  const ex = BODY_ELLIPSE[0], a = BODY_ELLIPSE[1], b = BODY_ELLIPSE[2];
+  const q = Math.sqrt(((lx - ex) / a) * ((lx - ex) / a) + (ly / b) * (ly / b));
+  if (q <= 1) return true; // mouth center inside the body
+  // Outside: distance to the ellipse edge, conservatively measured with the minor semi-axis, so a mouth
+  // that only visually touches the flank counts, and one still short of the body never does
+  return (q - 1) * b * prey.r < mouth.r;
+}

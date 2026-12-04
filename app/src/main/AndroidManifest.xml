@@ -1,6 +1,27 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
+    <!-- WAJIB untuk Mabar Online: tanpa izin INTERNET, aplikasi Android
+         tidak boleh membuka koneksi jaringan sama sekali, termasuk
+         WebSocket wss://0.peerjs.com:443 yang dipakai PeerJS untuk
+         signaling. Game single-player tidak butuh internet sama sekali,
+         jadi hilangnya izin ini tidak ketahuan sampai Mabar dicoba:
+         "Buat Room" diam 8 detik lalu muncul "Tidak bisa ke server
+         signaling". Izin ini normal (bukan dangerous), tidak memunculkan
+         dialog persetujuan ke pemain. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+
+    <!-- WAJIB untuk Voice Chat (mic) mabar: tanpa izin RECORD_AUDIO,
+         getUserMedia({audio:true}) di WebView selalu gagal dan mic tidak
+         pernah nyala. Ini izin dangerous (targetSdk 34), jadi selain
+         dideklarasikan di sini, izinnya juga diminta saat runtime di
+         MainActivity (onPermissionRequest WebChromeClient) tepat saat
+         pemain pertama kali menyalakan mic — bukan saat aplikasi dibuka.
+         MODIFY_AUDIO_SETTINGS mengizinkan WebRTC mengatur mode audio
+         (echo cancellation / routing) supaya suara tidak feedback. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+
     <application
         android:allowBackup="true"
         android:icon="@mipmap/ic_launcher"

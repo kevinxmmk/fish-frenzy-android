@@ -11,19 +11,19 @@
 // keeps the classic generic look in the mix everywhere (its colour is null = the stage colour).
 const SPECIES = [
   // --- Small fish: what a new fry meets (r 5–34) ---
-  { id: 'sardine', name: 'Sardine',    minR: 5,  maxR: 22,  weight: 3,   color: '#b0bec5', speedMul: 1.18, stretch: 1.25, shape: 'fish', decor: 'sardine' },
-  { id: 'clown',   name: 'Clownfish',  minR: 8,  maxR: 26,  weight: 3,   color: '#ff7f2a', speedMul: 1.0,  stretch: 0.9,  shape: 'fish', decor: 'clown' },
-  { id: 'puffer',  name: 'Pufferfish', minR: 10, maxR: 30,  weight: 2,   color: '#fdd835', speedMul: 0.7,  stretch: 0.8,  shape: 'fish', decor: 'puffer' },
-  { id: 'angel',   name: 'Angelfish',  minR: 10, maxR: 34,  weight: 2,   color: '#7e57c2', speedMul: 0.95, stretch: 0.75, shape: 'fish', decor: 'angel' },
+  { id: 'sardine', name: 'Sarden',    minR: 5,  maxR: 22,  weight: 3,   color: '#b0bec5', speedMul: 1.18, stretch: 1.25, shape: 'fish', decor: 'sardine' },
+  { id: 'clown',   name: 'Ikan Badut',  minR: 8,  maxR: 26,  weight: 3,   color: '#ff7f2a', speedMul: 1.0,  stretch: 0.9,  shape: 'fish', decor: 'clown' },
+  { id: 'puffer',  name: 'Ikan Buntal', minR: 10, maxR: 30,  weight: 2,   color: '#fdd835', speedMul: 0.7,  stretch: 0.8,  shape: 'fish', decor: 'puffer' },
+  { id: 'angel',   name: 'Ikan Malaikat',  minR: 10, maxR: 34,  weight: 2,   color: '#7e57c2', speedMul: 0.95, stretch: 0.75, shape: 'fish', decor: 'angel' },
   // --- Medium fish: met once the player is a Small Fish (r 30–160) ---
-  { id: 'parrot',  name: 'Parrotfish', minR: 30, maxR: 120, weight: 2,   color: '#26a69a', speedMul: 1.0,  stretch: 1.0,  shape: 'fish', decor: 'parrot' },
+  { id: 'parrot',  name: 'Ikan Kakatua', minR: 30, maxR: 120, weight: 2,   color: '#26a69a', speedMul: 1.0,  stretch: 1.0,  shape: 'fish', decor: 'parrot' },
   { id: 'tuna',    name: 'Tuna',       minR: 36, maxR: 160, weight: 2,   color: '#37474f', speedMul: 1.28, stretch: 1.25, shape: 'fish', decor: 'tuna' },
   // --- Big fish: predators and giants (r 110–500) ---
-  { id: 'ray',     name: 'Stingray',   minR: 110, maxR: 320, weight: 1.5, color: '#5d4037', speedMul: 0.9,  stretch: 1.0,  shape: 'ray' },
-  { id: 'shark',   name: 'Shark',      minR: 150, maxR: 430, weight: 1.5, color: '#607d8b', speedMul: 1.05, stretch: 1.15, shape: 'fish', decor: 'shark' },
-  { id: 'orca',    name: 'Orca',       minR: 190, maxR: 500, weight: 1.2, color: '#212121', speedMul: 0.95, stretch: 1.05, shape: 'fish', decor: 'orca' },
+  { id: 'ray',     name: 'Ikan Pari',   minR: 110, maxR: 320, weight: 1.5, color: '#5d4037', speedMul: 0.9,  stretch: 1.0,  shape: 'ray' },
+  { id: 'shark',   name: 'Hiu',      minR: 150, maxR: 430, weight: 1.5, color: '#607d8b', speedMul: 1.05, stretch: 1.15, shape: 'fish', decor: 'shark' },
+  { id: 'orca',    name: 'Paus Pembunuh',       minR: 190, maxR: 500, weight: 1.2, color: '#212121', speedMul: 0.95, stretch: 1.05, shape: 'fish', decor: 'orca' },
   // --- The classic generic fish, still in the mix at every size ---
-  { id: 'fish',    name: 'Fish',       minR: 5,  maxR: 500, weight: 0.7, color: null,      speedMul: 1.0,  stretch: 1.0,  shape: 'fish', decor: null }
+  { id: 'fish',    name: 'Ikan',       minR: 5,  maxR: 500, weight: 0.7, color: null,      speedMul: 1.0,  stretch: 1.0,  shape: 'fish', decor: null }
 ];
 const SPECIES_BY_ID = {};
 for (const s of SPECIES) SPECIES_BY_ID[s.id] = s;
