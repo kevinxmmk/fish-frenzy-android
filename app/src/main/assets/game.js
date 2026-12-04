@@ -63,6 +63,7 @@
     demo = false;
     clearTimeout(demoRestartT);
     resetTouches();
+    if (typeof FishMusic !== 'undefined') FishMusic.onMenu();
     gameState = 'start';
     showPanel('menu');
   }
@@ -76,13 +77,14 @@
 
   // ---------- Game over and milestone dialog buttons ----------
   document.getElementById('againBtn').addEventListener('click', () => startGame(difficultyKey));
-  document.getElementById('menuBtn').addEventListener('click', () => showPanel('menu'));
+  document.getElementById('menuBtn').addEventListener('click', () => { if (typeof FishMusic !== 'undefined') FishMusic.onMenu(); showPanel('menu'); });
   document.getElementById('restartBtn').addEventListener('click', () => {
     fireworks.stop();
     startGame(difficultyKey);
   });
   document.getElementById('kingMenuBtn').addEventListener('click', () => {
     fireworks.stop();
+    if (typeof FishMusic !== 'undefined') FishMusic.onMenu();
     gameState = 'start';
     showPanel('menu');
   });
@@ -92,6 +94,7 @@
     resetTouches();
     player.invulnTimer = Math.max(player.invulnTimer, 1.5);
     gameState = 'playing';
+    if (typeof FishMusic !== 'undefined') FishMusic.onResume(); /* backsound lanjut */
   });
 
   // ---------- Pause (the button top right, or Esc / P) ----------
@@ -100,6 +103,7 @@
     if (gameState !== 'playing' || demo) return;
     saveBiggest();
     gameState = 'paused';
+    if (typeof FishMusic !== 'undefined') FishMusic.onPause(); /* backsound jeda */
     resetTouches();
     showPanel('pause');
   }
@@ -108,6 +112,7 @@
     hideOverlay();
     resetTouches();
     gameState = 'playing';
+    if (typeof FishMusic !== 'undefined') FishMusic.onResume(); /* backsound lanjut */
   }
   pauseBtn.addEventListener('click', () => { pauseBtn.blur(); pauseGame(); });
   window.addEventListener('keydown', (e) => {
@@ -120,6 +125,7 @@
   document.getElementById('resumeBtn').addEventListener('click', resumeGame);
   document.getElementById('pauseRestartBtn').addEventListener('click', () => startGame(difficultyKey));
   document.getElementById('pauseMenuBtn').addEventListener('click', () => {
+    if (typeof FishMusic !== 'undefined') FishMusic.onMenu();
     gameState = 'start';
     showPanel('menu');
   });
@@ -128,6 +134,7 @@
   function startGame(key, isDemo = false) {
     enterFullscreen();
     ensureAudio();
+    if (typeof FishMusic !== 'undefined') FishMusic.onGameStart(); /* backsound mulai */
     resetTouches();
     clearTimeout(demoRestartT);
     demo = isDemo;
@@ -155,6 +162,8 @@
     player.invulnTimer = SPAWN_GRACE;
     player.alive = true;
     player.caught = false;
+    // Mystery Box: mulai run dengan keadaan bersih (tidak ada box/item sisa run lama)
+    if (typeof resetMystery === 'function') resetMystery();
     demoPilot.reset();
     particles.length = 0;
     bubbles.length = 0;
@@ -167,6 +176,7 @@
 
   function endGame(reason) {
     gameState = 'over';
+    if (typeof FishMusic !== 'undefined') FishMusic.onGameEnd(); /* backsound berhenti */
     saveBiggest();
     GameEvents.emit('gameOver', { reason });
     resetTouches();
@@ -251,6 +261,8 @@
     updateStarfish(dt);
     for (const n of npcs) updateNpc(n, dt);
     npcsEat(dt);
+    // Mystery Box: spawn box, ambil box, proyektil, ledakan, stun (sim/mystery.js)
+    if (typeof updateMystery === 'function') updateMystery(dt);
     updatePopulation();
     updateBirds(dt);
 
@@ -268,7 +280,7 @@
   // ---------- Rendering (render.js) ----------
   // Everything the renderer draws from; the game state changes, so it is read through a getter
   const view = {
-    player, foods, npcs, jellies, starfish, birds, feathers, drops, foams, particles, bubbles,
+    player, foods, npcs, jellies, starfish, birds, feathers, drops, foams, particles, bubbles, rings,
     worldToScreen, currentZoom, depthFrac, stageIndexForR, chompOpen,
     get playing() { return gameState === 'playing'; },
     get radar() { return radarOn; }

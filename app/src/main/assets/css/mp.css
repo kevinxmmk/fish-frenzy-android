@@ -172,3 +172,32 @@
 /* Papan skor pointer-events:none, tapi tombol chat di dalamnya harus
    tetap bisa diklik. */
 #mpBoard .mp-chat-toggle { pointer-events: auto; margin-top: 4px; }
+#mpBoard .mp-minimap-toggle { pointer-events: auto; margin-top: 4px; }
+
+/* ---- Minimap mabar (pojok kanan atas, di bawah bar + tombol jeda) ---- */
+/* Kecil (150×110), di atas papan skor (z-5) tapi di bawah lobby/chat
+   (z-60/80); pointer-events none supaya tidak menghalangi game, kecuali
+   tombol ✕-nya. */
+#mpMinimapWrap {
+    position: fixed;
+    top: calc(118px + env(safe-area-inset-top));
+    right: calc(12px + env(safe-area-inset-right));
+    z-index: 6;
+    background: rgba(0, 0, 0, 0.55);
+    border: 1px solid rgba(255, 255, 255, 0.4);
+    border-radius: 10px;
+    padding: 5px;
+    pointer-events: none;
+    text-align: center;
+}
+#mpMinimapWrap[hidden] { display: none; }
+#mpMinimap { display: block; width: 150px; height: 110px; border-radius: 6px; }
+#mpMinimapCloseBtn {
+    position: absolute;
+    top: -9px;
+    right: -9px;
+    pointer-events: auto;
+    padding: 2px 7px;
+    font-size: 11px;
+}
+.mp-minimap-cap { font-size: 10px; color: rgba(255, 255, 255, 0.75); margin-top: 2px; }

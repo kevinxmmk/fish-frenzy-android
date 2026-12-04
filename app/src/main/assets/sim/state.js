@@ -46,5 +46,6 @@ const birds = [];     // seagulls over the water
 const feathers = [];  // from an eaten gull: tumble down, float on the water, fade
 const particles = [];
 const bubbles = [];   // rise and wobble instead of decelerating like burst particles
+const rings = [];     // cincin kilau sesaat saat pemain makan (efek grafik, sim/effects.js)
 const drops = [];     // splash droplets { x, y, vx, vy, r, g }
 const foams = [];     // surface foam { x, w, h (spray crown height), life, maxLife }

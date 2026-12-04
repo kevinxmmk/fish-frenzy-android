@@ -1,0 +1,71 @@
+/* Fish Frenzy — Custom Layout (atur posisi + ukuran kontrol).
+   Hanya untuk editor layout + outline saat mengedit. Gameplay tidak
+   disentuh. */
+
+/* ---- Panel editor layout ---- */
+#layoutEditor {
+    position: fixed;
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    z-index: 85;
+    width: min(420px, calc(100vw - 24px));
+    max-height: 80vh;
+    overflow-y: auto;
+    background: rgba(4, 40, 61, 0.97);
+    color: #fff;
+    border: 2px solid rgba(255, 255, 255, 0.5);
+    border-radius: 12px;
+    padding: 14px 16px;
+    box-sizing: border-box;
+    text-align: center;
+}
+#layoutEditor[hidden] { display: none; }
+.layout-row {
+    display: flex;
+    gap: 8px;
+    justify-content: center;
+    align-items: center;
+    flex-wrap: wrap;
+    margin: 10px 0;
+}
+.layout-row label { font-weight: bold; font-size: 14px; }
+.layout-row input[type="range"] { width: 170px; }
+.layout-note { font-size: 13px; opacity: .8; margin: 6px 0; }
+
+/* Slider volume backsound di menu / jeda. */
+.musicVol { width: 140px; accent-color: #4fc3f7; }
+
+/* ---- Mode edit: controller dipaksa tampil di atas panel editor,
+   klaster digarisbawahi + gagang seret, input game dimatikan ---- */
+body.layout-editing #xboxPad { display: block !important; z-index: 90; }
+body.layout-editing #xboxStick,
+body.layout-editing #xboxButtons { pointer-events: none; }
+body.layout-editing .xbox-btn { pointer-events: none; }
+#xboxStick.layout-draggable,
+#xboxButtons.layout-draggable {
+    outline: 2px dashed #ffd54f;
+    outline-offset: 4px;
+}
+.layout-grip {
+    position: absolute;
+    top: -16px;
+    right: -16px;
+    width: 34px;
+    height: 34px;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    background: #ffd54f;
+    color: #04283d;
+    border: 2px solid #fff;
+    border-radius: 50%;
+    font-size: 18px;
+    font-weight: bold;
+    pointer-events: auto;
+    touch-action: none;
+    cursor: grab;
+    z-index: 91;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5);
+}
+.layout-grip:active { cursor: grabbing; }

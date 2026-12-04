@@ -84,6 +84,20 @@ lalu skin dipakai di game dan kelihatan juga oleh teman mabar.
 
 Detail daftar skin, harga, dan cara test: lihat [`SKINS.md`](SKINS.md).
 
+## Mystery Box 🎁💣
+
+Kotak misteri (?) muncul acak saat main — sentuh dengan mulut untuk dapat 1
+item acak: **Granat** 💣, **RPG** 🚀, **Bom Waktu** 🧨, **Jaring** 🕸️, **Cabai
+Rawit** 🌶️, **Gelembung Sabun** 🫧. Tiap senjata punya **tombolnya sendiri**
+di layar (ikon + nama + warna beda tiap senjata) + **garis bidik** sebelum
+ditembak — arahkan ikannya lewat garis, baru pencet tombol / F. Ledakan bom /
+granat / RPG bikin ikan yang kena **ke-stun 5 detik** (berhenti total +
+bintang berputar di atas kepala); pemain tidak pernah kena ledakannya
+sendiri. Di mabar, host yang jadi wasit box — siapa cepat dia dapat.
+
+Detail isi box, stun, sinkronisasi mabar, dan cara test: lihat
+[`MYSTERY_BOX.md`](MYSTERY_BOX.md).
+
 ## Cara build APK (tanpa PC, lewat GitHub)
 1. Push seluruh isi folder ini ke repo `kevinxmmk/fish-frenzy-android`,
    branch `main`.
@@ -118,3 +132,20 @@ bawah papan skor). Pesan dikirim lewat koneksi P2P yang sama, maks
 izin INTERNET — sudah ditambah, jadi Mabar Online kini bisa terhubung
 ke server signaling PeerJS. Detail: lihat
 [`SIGNALING_FIX.md`](SIGNALING_FIX.md).
+
+## Minimap Mabar + Custom Layout + Backsound 🗺️🎛️🎵
+
+- **Minimap mabar**: peta kecil 150×110 di pojok kanan atas saat
+  main mabar — titik putih kamu di tengah, titik warna + nama
+  teman, ★ Ikan Emas. Posisi relatif (dunia tak berbatas di x),
+  bisa di on/off (tombol 🗺️ di papan skor / ✕ di minimap).
+- **Custom Layout**: geser posisi + ubah ukuran (70–150%) analog
+  kiri dan tombol A/B/X/Y lewat editor "🎛 Atur Layout" di menu /
+  jeda; tersimpan di HP, strip atas layar dilindungi.
+- **Backsound**: musik latar orisinal hasil generate Web Audio
+  (pad + melodi pentatonik, loop 16 detik) — jalan saat main,
+  berhenti di menu / layar akhir, jeda saat pause. Nyala/mati +
+  volume di menu / jeda.
+- Map level (Laut Dangkal / Terumbu Karang / Laut Dalam)
+  **dibatalkan** — diganti minimap mabar di atas.
+- Detail: lihat [`MAP_LAYOUT_SOUND.md`](MAP_LAYOUT_SOUND.md).

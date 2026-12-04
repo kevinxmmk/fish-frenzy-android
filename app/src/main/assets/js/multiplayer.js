@@ -33,6 +33,13 @@
    - Live chat: pesan teks antar pemain lewat jalur data channel yang
      SAMA (tipe pesan 'chat', broadcast mesh, maks 100 karakter,
      jeda 1 detik anti-spam). Chat hanya ada di mode mabar.
+   - Mystery Box (sim/mystery.js): host jadi wasit box (seperti Ikan
+     Emas) — host spawn box + siarkan daftarnya ('mbox'), klaim ambil
+     box diputuskan host ('mbox-take' → 'mbox-gone' / 'mbox-deny',
+     siapa cepat dia dapat). Ledakan senjata disiarkan ('blast'), tiap
+     HP menerapkan stun ke dunianya sendiri; pemain tidak pernah
+     ke-stun ledakannya sendiri. State 10 Hz juga membawa flag stun,
+     supaya ikan teman yang ke-stun tampil bintangnya.
      File ini TIDAK mengubah file game lain (game.js, sim/, render/,
      xbox-controller.js): semua hook lewat DOM + variabel global game
      yang sudah ada, dan semua dijaga FishMP.active === true.
@@ -75,6 +82,16 @@ var SIGNAL_TIMEOUT_MS = 12000;
 var CHAT_MAX_LEN = 100;    /* maks karakter per pesan chat */
 var CHAT_MIN_MS = 1000;    /* jeda minimal antar pesan (anti-spam) */
 var CHAT_MAX_LOG = 50;     /* pesan yang disimpan di log chat */
+/* Minimap mabar: peta kecil di pojok layar saat main. Dunia game tak
+   berbatas di sumbu x, jadi minimap menunjukkan posisi RELATIF: pemain
+   sendiri di tengah, teman + Ikan Emas digambar dari selisih posisi
+   terhadap pemain (jendela ±MINIMAP_X_RANGE unit dunia); sumbu y
+   memakai kolom air yang tetap (permukaan SURFACE_Y .. dasar FLOOR_Y).
+   Teman di luar jangkauan dijepit ke tepi supaya arahnya tetap
+   kelihatan. */
+var MINIMAP_X_RANGE = 1600; /* unit dunia ke kiri/kanan pemain */
+var MINIMAP_W = 150, MINIMAP_H = 110;
+var MBOX_RESYNC_MS = 5000; /* host siarkan ulang daftar box tiap 5 detik */
 var HAS_DOM = typeof document !== 'undefined' && typeof window !== 'undefined';
 
 /* Title yang bisa dipilih tiap player (disimpan di localStorage). */
@@ -151,7 +168,10 @@ var FishMP = {
     _chatUnread: 0,         /* pesan belum dibaca saat panel chat tertutup */
     _chatOpen: false,       /* panel chat sedang terbuka */
     _lastChatSent: 0,       /* Date.now() pesan terakhir yang dikirim */
-    _chatFocused: false     /* input chat sedang fokus (keyboard HP terbuka) */
+    _chatFocused: false,    /* input chat sedang fokus (keyboard HP terbuka) */
+    minimapOn: true,        /* minimap mabar tampil (bisa di on/off) */
+    mboxDirty: false,       /* host: daftar Mystery Box berubah, harus disiarkan */
+    _mboxLastSent: 0        /* Date.now() snapshot box terakhir */
 };
 root.FishMP = FishMP;
 
@@ -184,6 +204,7 @@ function browserGameAdapter() {
             return {
                 x: p.x, y: p.y, heading: p.heading, r: p.r, stage: stage,
                 alive: !!p.alive && gs === 'playing',
+                stun: !!(p.stunTimer && p.stunTimer > 0),
                 paused: gs === 'paused',
                 boosting: !!p.boosting,
                 wag: p.wagPhase || 0,
@@ -597,6 +618,11 @@ function handleMessage(fromId, msg) {
         case 'new-host': onNewHost(msg); break;
         case 'bye': handlePeerGone(fromId); break;
         case 'chat': onChat(fromId, msg); break;
+        case 'mbox': onMboxSnapshot(msg); break;
+        case 'mbox-take': onMboxTake(fromId, msg); break;
+        case 'mbox-gone': onMboxGone(msg); break;
+        case 'mbox-deny': onMboxDeny(msg); break;
+        case 'blast': onBlast(msg); break;
     }
 }
 
@@ -622,6 +648,8 @@ function onJoin(fromId, msg) {
     FishMP.peers[fromId] = p;
     var peersList = rosterList();
     sendTo(FishMP.conns[fromId], { t: 'welcome', you: { id: fromId, slot: slot }, peers: peersList, hostId: FishMP.hostId });
+    /* Mystery Box: kirim daftar box yang sedang hidup ke pemain baru. */
+    sendTo(FishMP.conns[fromId], { t: 'mbox', list: mboxListForNet() });
     broadcast({ t: 'roster', peers: peersList });
     renderSlots();
     mpStatus(peersList.length + ' / ' + MAX_PLAYERS + ' pemain di room. Pencet Mulai Game kalau sudah siap.');
@@ -707,6 +735,10 @@ function becomeHost() {
     FishMP.preySeq = 0;
     broadcast({ t: 'new-host', id: FishMP.myId });
     mpStatus('Kamu jadi host baru — Ikan Emas dilanjutkan dari kamu.');
+    /* Mystery Box ikut pindah ke host baru: daftar box yang sudah
+       disinkron dipertahankan, lalu disiarkan ulang. */
+    try { if (typeof Mystery !== 'undefined' && Mystery.setMpMode) Mystery.setMpMode(true, true); } catch (e) { /* abaikan */ }
+    FishMP.mboxDirty = true;
     renderSlots();
 }
 
@@ -838,6 +870,65 @@ function onChat(fromId, msg) {
         text: text, ts: (typeof msg.ts === 'number' ? msg.ts : Date.now()), self: false });
 }
 
+/* ---------------- Mystery Box (mabar) ----------------
+   Host = wasit box, polanya sama seperti Ikan Emas:
+   - Host spawn box (timer di sim/mystery.js, jalan di game loop host)
+     dan menyiarkan daftarnya ('mbox') kalau berubah + tiap 5 detik.
+   - Klien TIDAK spawn sendiri; daftar box-nya ikut snapshot host.
+   - Ambil box: klien klaim ke host ('mbox-take'); host yang pertama
+     sampai yang dapat → siarkan 'mbox-gone' ke semua. Kalau box sudah
+     habis duluan, host balas 'mbox-deny' (klaim dibatalkan, box tidak
+     dibalikin karena memang sudah diambil orang).
+   - Ledakan: penembak menyiarkan ('blast'); tiap HP menerapkan stun
+     ke dunianya sendiri (NPC lokal + ikan sendiri kalau kena).
+     Mystery.onRemoteBlast() sudah menjaga "ledakan sendiri tidak kena
+     diri sendiri" lewat perbandingan peer id.
+   Semua panggilan ke Mystery dijaga typeof — kalau sim/mystery.js
+   tidak termuat (harness lama), mabar jalan seperti biasa tanpa box. */
+function mboxListForNet() {
+    try { if (typeof Mystery !== 'undefined' && Mystery.hostBoxes) return Mystery.hostBoxes(); } catch (e) { /* abaikan */ }
+    return [];
+}
+function sendMboxSnapshot() {
+    if (!FishMP.isHost) return;
+    FishMP._mboxLastSent = Date.now();
+    FishMP.mboxDirty = false;
+    broadcast({ t: 'mbox', list: mboxListForNet() });
+}
+function hostMboxTick(dt) {
+    if (!FishMP.isHost || FishMP.state !== 'playing') return;
+    var changed = false;
+    try { if (typeof Mystery !== 'undefined' && Mystery.hostTick) changed = !!Mystery.hostTick(dt); } catch (e) { /* abaikan */ }
+    if (changed) FishMP.mboxDirty = true;
+    var now = Date.now();
+    if (FishMP.mboxDirty || now - (FishMP._mboxLastSent || 0) > MBOX_RESYNC_MS) sendMboxSnapshot();
+}
+function onMboxSnapshot(msg) {
+    if (FishMP.isHost) return;
+    try { if (typeof Mystery !== 'undefined' && Mystery.onBoxList) Mystery.onBoxList(msg.list || []); } catch (e) { /* abaikan */ }
+}
+function onMboxTake(fromId, msg) {
+    if (!FishMP.isHost) return;
+    var res = null;
+    try { if (typeof Mystery !== 'undefined' && Mystery.hostTake) res = Mystery.hostTake(msg.id, fromId); } catch (e) { /* abaikan */ }
+    if (res && res.ok) {
+        FishMP.mboxDirty = true;
+        broadcast({ t: 'mbox-gone', id: msg.id, by: fromId });
+    } else {
+        sendTo(FishMP.conns[fromId], { t: 'mbox-deny', id: msg.id, box: null });
+    }
+}
+function onMboxGone(msg) {
+    try { if (typeof Mystery !== 'undefined' && Mystery.onBoxGone) Mystery.onBoxGone(msg.id, msg.by); } catch (e) { /* abaikan */ }
+}
+function onMboxDeny(msg) {
+    try { if (typeof Mystery !== 'undefined' && Mystery.onBoxDeny) Mystery.onBoxDeny(msg.id, msg.box); } catch (e) { /* abaikan */ }
+}
+function onBlast(msg) {
+    if (!msg || typeof msg.x !== 'number' || typeof msg.y !== 'number' || typeof msg.r !== 'number') return;
+    try { if (typeof Mystery !== 'undefined' && Mystery.onRemoteBlast) Mystery.onRemoteBlast(msg.x, msg.y, msg.r, msg.kind, msg.by); } catch (e) { /* abaikan */ }
+}
+
 /* ---------------- State pemain (10 Hz) + deteksi transisi lokal ---------------- */
 function sendState() {
     if (!FishMP.active || FishMP.state !== 'playing') return;
@@ -845,7 +936,7 @@ function sendState() {
     if (!st) return;
     broadcast({ t: 'state', id: FishMP.myId, name: FishMP.me.name, title: FishMP.me.title,
         slot: FishMP.me.slot, skin: mpSkin(), x: st.x, y: st.y, heading: st.heading, r: st.r,
-        stage: st.stage, alive: st.alive, paused: st.paused, boosting: st.boosting,
+        stage: st.stage, alive: st.alive, stun: !!st.stun, paused: st.paused, boosting: st.boosting,
         wag: st.wag });
     pollLocal(st);
 }
@@ -1037,6 +1128,9 @@ function enterPlaying() {
     mpShow($('mpLobby'), false);
     mpShow($('mpBoard'), true);
     renderBoard();
+    /* Mystery Box: mode mabar dinyalakan SEBELUM game.start, supaya
+       resetMystery() di startGame tidak menghapus mode ini. */
+    try { if (typeof Mystery !== 'undefined' && Mystery.setMpMode) Mystery.setMpMode(true, FishMP.isHost); } catch (e) { /* abaikan */ }
     FishMP.game.start(FishMP.diff); /* klik tombol difficulty di menu */
     if (HAS_DOM) startLoops();
     sendState();
@@ -1068,6 +1162,7 @@ function stopMpLoops() {
 function tick(dt) {
     sendState();
     hostPreyTick(dt);
+    hostMboxTick(dt);
     tryEatPrey();
     if (FishMP.isHost && FishMP.state === 'playing') sendPreySnapshot();
     if (FishMP.state === 'playing') renderBoardThrottled();
@@ -1125,6 +1220,117 @@ function showMpEnd(winner, board) {
     }
     mpShow($('mpEnd'), true);
     mpShow($('mpBoard'), false);
+    setMinimapVisible(false);
+}
+
+/* ---------------- Minimap mabar ----------------
+   Peta kecil di pojok kanan atas saat main mabar: titik pemain sendiri
+   (putih, di tengah) + titik semua teman (warna slot masing-masing +
+   nama) + Ikan Emas (★ emas). Posisi relatif terhadap pemain sendiri
+   (dunia tak berbatas di x), y memakai kolom air tetap. Kecil
+   (150×110), tidak menutupi tengah layar, bisa di on/off lewat tombol
+   🗺️ di papan skor atau ✕ di minimapnya; pilihan diingat. */
+function minimapSurfaceY() {
+    try { return (typeof SURFACE_Y !== 'undefined') ? SURFACE_Y : 400; } catch (e) { return 400; }
+}
+function minimapFloorY() {
+    try { return (typeof FLOOR_Y !== 'undefined') ? FLOOR_Y : 5000; } catch (e) { return 5000; }
+}
+/* Petakan satu posisi dunia ke titik minimap (px, dalam kanvas w×h).
+   Mengembalikan {x, y, inRange}: di luar jangkauan x, titik dijepit
+   ke tepi (arah tetap kelihatan), inRange false. */
+function minimapPoint(wx, wy, meX, meY, w, h) {
+    var dx = wx - meX;
+    var inRange = Math.abs(dx) <= MINIMAP_X_RANGE;
+    var cx = clamp(dx, -MINIMAP_X_RANGE, MINIMAP_X_RANGE) / MINIMAP_X_RANGE;
+    var top = minimapSurfaceY(), bot = minimapFloorY();
+    var fy = clamp((wy - top) / (bot - top), 0, 1);
+    return {
+        x: w / 2 + cx * (w / 2 - 10),
+        y: 8 + fy * (h - 16),
+        inRange: inRange
+    };
+}
+function minimapCanvas() {
+    if (!HAS_DOM) return null;
+    return $('mpMinimap');
+}
+function setMinimapVisible(show) {
+    mpShow($('mpMinimapWrap'), !!show && FishMP.minimapOn);
+}
+function toggleMinimap() {
+    FishMP.minimapOn = !FishMP.minimapOn;
+    store('fishFrenzy.minimap', FishMP.minimapOn ? 'on' : 'off');
+    setMinimapVisible(FishMP.state === 'playing');
+    var btn = $('mpMinimapBtn');
+    if (btn) btn.textContent = FishMP.minimapOn ? '🗺️ Minimap: Nyala' : '🗺️ Minimap: Mati';
+}
+function drawMinimapDot(ctx, x, y, r, color, label) {
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fill();
+    if (label) {
+        ctx.font = 'bold 9px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = 'rgba(0,0,0,0.8)';
+        ctx.strokeText(label, x, y - r - 3);
+        ctx.fillStyle = '#fff';
+        ctx.fillText(label, x, y - r - 3);
+    }
+}
+function drawMinimap() {
+    var cv = minimapCanvas();
+    if (!cv) return;
+    if (cv.width !== MINIMAP_W || cv.height !== MINIMAP_H) {
+        cv.width = MINIMAP_W;
+        cv.height = MINIMAP_H;
+    }
+    var ctx = cv.getContext('2d');
+    if (!ctx) return;
+    var W = cv.width, H = cv.height;
+    var mine = FishMP.game.getState();
+    if (!mine) return;
+    /* Latar air + garis permukaan / dasar. */
+    var grad = ctx.createLinearGradient(0, 0, 0, H);
+    grad.addColorStop(0, '#0b6fa4');
+    grad.addColorStop(1, '#04283d');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, W, H);
+    ctx.strokeStyle = 'rgba(255,255,255,0.5)';
+    ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(0, 8.5); ctx.lineTo(W, 8.5); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(0, H - 8.5); ctx.lineTo(W, H - 8.5); ctx.stroke();
+    /* Ikan Emas (★) — dari host, posisi snapshot terakhir. */
+    Object.keys(FishMP.prey).forEach(function (id) {
+        var pr = FishMP.prey[id];
+        var p = minimapPoint(pr.x, pr.y, mine.x, mine.y, W, H);
+        ctx.font = 'bold 13px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#ffd54f';
+        ctx.fillText('★', p.x, p.y + 4);
+    });
+    /* Teman: titik warna slot + nama (dijepit ke tepi kalau jauh). */
+    Object.keys(FishMP.peers).forEach(function (id) {
+        var peer = FishMP.peers[id];
+        var st = peer.lastState;
+        if (!st) return;
+        var fx = (peer.rx !== null && peer.rx !== undefined) ? peer.rx : st.x;
+        var fy = (peer.ry !== null && peer.ry !== undefined) ? peer.ry : st.y;
+        var p = minimapPoint(fx, fy, mine.x, mine.y, W, H);
+        var color = SLOT_COLORS[(peer.slot || 0) % SLOT_COLORS.length];
+        ctx.globalAlpha = st.alive ? 1 : 0.4;
+        drawMinimapDot(ctx, p.x, p.y, p.inRange ? 5 : 4, color, peer.name);
+        ctx.globalAlpha = 1;
+    });
+    /* Pemain sendiri: tengah, putih + cincin hijau. */
+    var me = minimapPoint(mine.x, mine.y, mine.x, mine.y, W, H);
+    ctx.fillStyle = '#fff';
+    ctx.beginPath(); ctx.arc(me.x, me.y, 5, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#4caf50';
+    ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(me.x, me.y, 8, 0, Math.PI * 2); ctx.stroke();
 }
 
 /* ---------------- Gambar ikan remote + Ikan Emas (canvas overlay) ---------------- */
@@ -1241,6 +1447,10 @@ function renderFrame() {
             }
             ctx.globalAlpha = 1;
             drawLabel(ctx, sp.x, sp.y - rPx - 8, p.name, p.title + (st.alive ? '' : ' 💀') + (st.paused ? ' ⏸' : ''), color);
+            /* Teman yang ke-stun (bom Mystery Box): bintang pusing di atas kepala. */
+            if (st.stun) {
+                try { if (typeof drawStunStars === 'function') drawStunStars(ctx, sp.x, sp.y, rPx); } catch (e) { /* abaikan */ }
+            }
         } else {
             var ex = clamp(sp.x, 30, W - 30), ey = clamp(sp.y, 30, H - 30);
             var ang = Math.atan2(sp.y - ey, sp.x - ex);
@@ -1264,6 +1474,10 @@ function renderFrame() {
         if (mp) drawLabel(ctx, mp.x, mp.y - Math.max(6, mine.r * mp.z) - 8,
             FishMP.me.name, FishMP.me.title, '#ffffff');
     }
+
+    /* Minimap mabar (pojok kanan atas, kecil). */
+    setMinimapVisible(true);
+    drawMinimap();
 }
 
 /* ---------------- Tombol lobby ---------------- */
@@ -1315,6 +1529,8 @@ function bindMpButtons() {
     });
     bindTap($('mpChatLobbyBtn'), toggleChat);
     bindTap($('mpChatBoardBtn'), toggleChat);
+    bindTap($('mpMinimapBtn'), toggleMinimap);
+    bindTap($('mpMinimapCloseBtn'), toggleMinimap);
     bindTap($('mpChatCloseBtn'), function () { setChatOpen(false); });
     bindTap($('mpChatSendBtn'), sendChatFromInput);
     var chatInput = $('mpChatInput');
@@ -1346,6 +1562,10 @@ function leaveRoom() {
     FishMP._chatUnread = 0;
     FishMP._chatOpen = false;
     mpShow($('mpChat'), false);
+    setMinimapVisible(false);
+    /* Mystery Box: keluar room = keluar mode mabar + bersih-bersih. */
+    try { if (typeof Mystery !== 'undefined' && Mystery.setMpMode) Mystery.setMpMode(false, false); } catch (e) { /* abaikan */ }
+    try { if (typeof resetMystery === 'function') resetMystery(); } catch (e) { /* abaikan */ }
     FishMP.active = false;
     FishMP.isHost = false;
     FishMP.state = 'off';
@@ -1373,6 +1593,29 @@ FishMP.sendChat = sendChat;
 FishMP._onChat = onChat; /* hook test saja: simulasikan pesan chat masuk */
 FishMP.toggleChat = toggleChat;
 FishMP.setChatOpen = setChatOpen;
+FishMP.toggleMinimap = toggleMinimap;
+FishMP._minimapPoint = minimapPoint; /* hook test: pemetaan posisi -> titik minimap */
+FishMP.MINIMAP_X_RANGE = MINIMAP_X_RANGE;
+/* Mystery Box: hubungkan adapter MP di sim/mystery.js (kalau termuat).
+   Dijaga try/catch + typeof supaya harness lama (tanpa mystery.js)
+   tetap jalan. */
+try {
+    if (typeof Mystery !== 'undefined' && Mystery.mp) {
+        Mystery.mp.selfId = function () { return FishMP.myId; };
+        Mystery.mp.take = function (id) { sendToHost({ t: 'mbox-take', id: id, by: FishMP.myId }); };
+        Mystery.mp.broadcastGone = function (id) { broadcast({ t: 'mbox-gone', id: id, by: FishMP.myId }); };
+        Mystery.mp.blast = function (x, y, r, kind) { broadcast({ t: 'blast', x: x, y: y, r: r, kind: kind, by: FishMP.myId }); };
+        Mystery.mp.remotePlayers = function () {
+            var list = [];
+            Object.keys(FishMP.peers).forEach(function (id) {
+                var st = FishMP.peers[id].lastState;
+                if (st && st.alive) list.push({ x: st.x, y: st.y, r: st.r, name: FishMP.peers[id].name });
+            });
+            return list;
+        };
+        Mystery.mp.spawnCenter = function () { return preyCentroid(); };
+    }
+} catch (e) { /* abaikan */ }
 FishMP.CHAT_MAX_LEN = CHAT_MAX_LEN;
 FishMP.CHAT_MIN_MS = CHAT_MIN_MS;
 FishMP.CHAT_MAX_LOG = CHAT_MAX_LOG;
@@ -1394,6 +1637,11 @@ if (HAS_DOM) {
         var savedName = load('fishFrenzy.mpName');
         var nameInput = $('mpName');
         if (savedName && nameInput && !nameInput.value) nameInput.value = savedName;
+    } catch (e) { /* abaikan */ }
+    try { FishMP.minimapOn = load('fishFrenzy.minimap') !== 'off'; } catch (e) { /* default nyala */ }
+    try {
+        var mmBtn = $('mpMinimapBtn');
+        if (mmBtn) mmBtn.textContent = FishMP.minimapOn ? '🗺️ Minimap: Nyala' : '🗺️ Minimap: Mati';
     } catch (e) { /* abaikan */ }
 }
 

@@ -104,5 +104,44 @@ check('init: bindMpButtons jalan sebelum fillTitleSelect',
     mpSrc.indexOf('bindMpButtons();') !== -1 && mpSrc.indexOf('bindMpButtons();') < mpSrc.indexOf('fillTitleSelect();'));
 check('init: tiap langkah dijaga try/catch', /try \{ bindMpButtons\(\); \} catch/.test(mpSrc));
 
+/* 10. Mystery Box (2026-12-04): kotak (?) + senjata + stun 5 detik.
+ * Hook game.js / render.js harus ada, kalau tidak box tidak pernah
+ * muncul / tidak tergambar meski sim/mystery.js termuat. */
+const MYSTERY_JS = path.join(ASSETS, 'sim', 'mystery.js');
+const mysterySrc = fs.readFileSync(MYSTERY_JS, 'utf8');
+const gameSrc = fs.readFileSync(path.join(ASSETS, 'game.js'), 'utf8');
+const renderSrc = fs.readFileSync(path.join(ASSETS, 'render', 'render.js'), 'utf8');
+const soundsSrc = fs.readFileSync(path.join(ASSETS, 'ui', 'sounds.js'), 'utf8');
+for (const f of [MYSTERY_JS, path.join(ASSETS, 'game.js'), path.join(ASSETS, 'render', 'render.js'),
+    path.join(ASSETS, 'ui', 'sounds.js'), path.join(__dirname, 'mystery-test.js'), path.join(__dirname, 'mystery-mp-test.js')]) {
+    try {
+        execFileSync('node', ['--check', f], { stdio: 'pipe' });
+        check('node --check ' + path.basename(f), true);
+    } catch (e) {
+        check('node --check ' + path.basename(f), false, String(e.stderr || e.message).slice(0, 200));
+    }
+}
+check('markup #itemBtn (tombol senjata) ada', html.includes('id="itemBtn"'));
+check('css/mystery.css dimuat di index.html', html.includes('css/mystery.css'));
+check('script sim/mystery.js dimuat setelah sim/player.js, sebelum game.js',
+    html.indexOf('sim/player.js') !== -1 && html.indexOf('sim/mystery.js') !== -1 &&
+    html.indexOf('sim/player.js') < html.indexOf('sim/mystery.js') &&
+    html.indexOf('sim/mystery.js') < html.indexOf('game.js'));
+check('game.js: resetMystery() di startGame', gameSrc.includes('resetMystery()'));
+check('game.js: updateMystery(dt) tiap frame setelah npcsEat',
+    gameSrc.indexOf('npcsEat(dt);') !== -1 && gameSrc.indexOf('updateMystery(dt);') > gameSrc.indexOf('npcsEat(dt);'));
+check('render.js: gambar box + garis bidik + bintang stun',
+    renderSrc.includes('drawMysteryWorld(') && renderSrc.includes('drawMysteryAim(') && renderSrc.includes('drawStunStars('));
+check('multiplayer.js: pesan mbox/blast ditangani',
+    mpSrc.includes("case 'mbox':") && mpSrc.includes("case 'blast':") && mpSrc.includes('mbox-take'));
+check('multiplayer.js: state 10 Hz membawa flag stun', mpSrc.includes('stun: !!st.stun'));
+check('sounds.js: bunyi buka box + ledakan + stun',
+    soundsSrc.includes("GameEvents.on('mbox'") && soundsSrc.includes("GameEvents.on('blast'") && soundsSrc.includes("GameEvents.on('stun'"));
+check('mystery.js: STUN_TIME = 5 detik', /STUN_TIME = 5/.test(mysterySrc));
+check('mystery.js: ada RPG + granat + bom + jaring',
+    ['rpg', 'grenade', 'bomb', 'net'].every((id) => mysterySrc.includes("id: '" + id + "'")));
+check('mystery.js: pemain tidak kena ledakan sendiri (cek owner)',
+    mysterySrc.includes('ownBlast'));
+
 console.log('\n== Hasil: ' + PASS + ' PASS, ' + FAIL + ' FAIL ==');
 process.exit(FAIL ? 1 : 0);

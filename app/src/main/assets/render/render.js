@@ -8,10 +8,10 @@
 // motes or sand ripples; seaweed = draw the seaweed; crowd = share of the extra fish, jellyfish and plankton a
 // big screen gets over a phone (see screenMul in sim/spawn.js)
 const GRAPHICS = {
-  high: { label: 'Tinggi', maxPixels: 2560 * 1440, sunRays: true, vignette: true, foodGlow: true, flat: false, seaweed: true, crowd: 1 },
-  medium: { label: 'Sedang', maxPixels: 1600 * 900, sunRays: false, vignette: false, foodGlow: false, flat: false, seaweed: true, crowd: 1 },
-  low: { label: 'Rendah', maxPixels: 1280 * 720, sunRays: false, vignette: false, foodGlow: false, flat: true, seaweed: true, crowd: 0.75 },
-  minimal: { label: 'Minimal', maxPixels: 960 * 540, sunRays: false, vignette: false, foodGlow: false, flat: true, seaweed: false, crowd: 0.5 }
+  high: { label: 'Tinggi', maxPixels: 2560 * 1440, sunRays: true, vignette: true, foodGlow: true, flat: false, seaweed: true, coral: true, crowd: 1 },
+  medium: { label: 'Sedang', maxPixels: 1600 * 900, sunRays: false, vignette: false, foodGlow: false, flat: false, seaweed: true, coral: true, crowd: 1 },
+  low: { label: 'Rendah', maxPixels: 1280 * 720, sunRays: false, vignette: false, foodGlow: false, flat: true, seaweed: true, coral: false, crowd: 0.75 },
+  minimal: { label: 'Minimal', maxPixels: 960 * 540, sunRays: false, vignette: false, foodGlow: false, flat: true, seaweed: false, coral: false, crowd: 0.5 }
 };
 const GRAPHICS_ORDER = ['high', 'medium', 'low', 'minimal'];
 
@@ -58,11 +58,22 @@ function createRenderer(canvas) {
   let radarT = 0;
 
   // The current frame's state, unpacked so the drawing code below can use it by name
-  let player, foods, npcs, jellies, starfish, birds, feathers, drops, foams, particles, bubbles, playing, radar;
+  let player, foods, npcs, jellies, starfish, birds, feathers, drops, foams, particles, bubbles, rings, playing, radar;
   let worldToScreen, currentZoom, depthFrac, stageIndexForR, chompOpen;
   function bindView(v) {
-    ({ player, foods, npcs, jellies, starfish, birds, feathers, drops, foams, particles, bubbles, playing, radar,
+    ({ player, foods, npcs, jellies, starfish, birds, feathers, drops, foams, particles, bubbles, rings, playing, radar,
       worldToScreen, currentZoom, depthFrac, stageIndexForR, chompOpen } = v);
+  }
+
+  // Soft drop shadow under a fish: a flat dark ellipse in screen space (not rotated with the fish),
+  // as if the sun shone from above. Cheap (one ellipse) and it lifts the fish off the background.
+  // Skipped on the flat presets and for fish too small on screen to read.
+  function drawFishShadow(sx, sy, r, z) {
+    if (gfx.flat || r * z < 14) return;
+    ctx.fillStyle = 'rgba(2,20,35,0.16)';
+    ctx.beginPath();
+    ctx.ellipse(sx, sy + r * z * 0.55, r * z * 1.05, r * z * 0.3, 0, 0, Math.PI * 2);
+    ctx.fill();
   }
 
   // Body and tail as one closed outline; the tail tips swing around the tail joint by `wag` radians, and tailK
@@ -91,7 +102,9 @@ function createRenderer(canvas) {
   }
 
   function drawFish(sx, sy, r, heading, color, z, outline, wagPhase, chomp = 0, stretch = 1, decor = null) {
-    const wag = Math.sin(wagPhase) * 0.22;
+    // Tail wag with a second harmonic: the tail tip lags the joint a little, so the tail bends
+    // in a soft S instead of swinging as one stiff board
+    const wag = Math.sin(wagPhase) * 0.22 + Math.sin(wagPhase * 2 - 1.1) * 0.05;
     // Near vertical the fish rolls about its long axis, turning its back to the viewer (the same whether it turns
     // over the top or the bottom), and comes out mirrored so the belly stays down. rc/rs = cos/sin of the roll angle:
     // a point at height y (back < 0) and lateral offset w (near flank > 0) shows up at y * rc + w * rs
@@ -239,14 +252,46 @@ function createRenderer(canvas) {
       drawSpeciesDecor(ctx, r, decor);
       ctx.restore();
     }
+
+    // sisik: pola busur berlapis (scale texture), clipped to the body, plus a thin
+    // lateral line along the flank. Only when the fish is big enough on screen to read it
+    // (small fry are a few pixels; scales there would be noise) and never on the flat presets.
+    // One stroke colour, no gradients: ~20 short arcs, cheap enough for every visible fish.
+    if (!gfx.flat && r * z >= 18) {
+      ctx.save();
+      fishBodyPath(r, wag, Math.max(rc, 0.1) / bodyK);
+      ctx.clip();
+      ctx.strokeStyle = 'rgba(0,0,0,0.10)';
+      ctx.lineWidth = Math.max(0.6, r * 0.02);
+      const step = 0.34 * r;
+      for (let row = -1; row <= 1; row++) {
+        const y0 = row * 0.3 * r;
+        for (let col = -3; col <= 3; col++) {
+          const cx = (col + (row % 2 ? 0.5 : 0)) * step * 0.9;
+          ctx.beginPath();
+          ctx.arc(cx, y0, 0.17 * r, 0.15 * Math.PI, 0.85 * Math.PI);
+          ctx.stroke();
+        }
+      }
+      ctx.strokeStyle = 'rgba(0,0,0,0.14)';
+      ctx.lineWidth = Math.max(0.7, r * 0.025);
+      ctx.beginPath();
+      ctx.moveTo(-0.7 * r, 0.05 * r);
+      ctx.quadraticCurveTo(0, -0.05 * r, 0.75 * r, 0.02 * r);
+      ctx.stroke();
+      ctx.restore();
+    }
     ctx.restore();
 
-    // soft gloss along the back
+    // soft gloss along the back, drifting with the swim stroke so the fish shimmers as it swims
     if (!gfx.flat) {
+      const glint = Math.sin(wagPhase * 0.5);
+      ctx.globalAlpha = 0.13 + 0.05 * Math.sin(wagPhase);
       ctx.fillStyle = 'rgba(255,255,255,0.16)';
       ctx.beginPath();
-      ctx.ellipse(0.05 * r, -0.36 * r * rc, 0.5 * r, 0.12 * r * bodyK, -0.08 * rc, 0, Math.PI * 2);
+      ctx.ellipse((0.05 + glint * 0.18) * r, -0.36 * r * rc, 0.5 * r, 0.12 * r * bodyK, -0.08 * rc, 0, Math.PI * 2);
       ctx.fill();
+      ctx.globalAlpha = 1;
     }
 
     // rolled toward the viewer, the dorsal fin runs along the back, over the body
@@ -324,6 +369,15 @@ function createRenderer(canvas) {
     ctx.beginPath();
     ctx.arc(0.6 * r, -0.16 * r, eyeR * 0.6, 0, Math.PI * 2);
     ctx.fill();
+    // pale spots scattered over the wings: the ray's texture (fixed spots, so it reads as one animal)
+    if (!gfx.flat) {
+      ctx.fillStyle = 'rgba(255,255,255,0.28)';
+      for (const [sx, sy, sr] of [[0.3, -0.7, 0.09], [-0.2, -0.9, 0.07], [0.1, 0.8, 0.08], [-0.45, 0.6, 0.06], [0.55, 0.4, 0.06], [-0.1, -0.3, 0.05]]) {
+        ctx.beginPath();
+        ctx.arc(sx * r, sy * r, sr * r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
     ctx.strokeStyle = 'rgba(0,0,0,0.3)';
     ctx.lineWidth = Math.max(0.7, r * 0.03);
     for (const gx of [0.3, 0.18, 0.06]) {
@@ -448,12 +502,20 @@ function createRenderer(canvas) {
       let outline = 'rgba(255,255,255,0.35)';
       if (player.r > n.r * EAT_MARGIN) outline = '#69f0ae';
       else if (n.r > player.r * EAT_MARGIN) outline = '#ff5252';
+      drawFishShadow(p.x, p.y, n.r, z);
       if (sp.shape === 'ray') drawRay(p.x, p.y, n.r, n.heading, color, z, outline, n.wagPhase);
       else drawFish(p.x, p.y, n.r, n.heading, color, z, outline, n.wagPhase, chompOpen(n), sp.stretch || 1, sp.decor || null);
+      // Ikan yang ke-stun (ubur-ubur / bom Mystery Box): bintang pusing di atas kepala
+      if (n.stunTimer > 0) {
+        try { if (typeof drawStunStars === 'function') drawStunStars(ctx, p.x, p.y, n.r * z); } catch (e) { /* abaikan */ }
+      }
     }
 
     // player
     const pp = worldToScreen(player.x, player.y);
+    // Mystery Box: kotak hadiah + proyektil + ledakan + garis bidik (sim/mystery.js)
+    try { if (typeof drawMysteryWorld === 'function') drawMysteryWorld(ctx, worldToScreen, z); } catch (e) { /* abaikan */ }
+    try { if (typeof drawMysteryAim === 'function') drawMysteryAim(ctx, worldToScreen, z); } catch (e) { /* abaikan */ }
     if (player.invulnTimer > 0) {
       ctx.save();
       ctx.globalAlpha = 0.4 + Math.sin(performance.now() / 120) * 0.2;
@@ -466,6 +528,7 @@ function createRenderer(canvas) {
     }
     // a player snatched by a gull is drawn in its beak instead
     if (!player.caught) {
+      drawFishShadow(pp.x, pp.y, player.r, z);
       // Skin: cuma ganti tampilan — ukuran (player.r), kecepatan dan
       // aturan makan tetap ikut sistem yang sudah ada. Skin 'body'
       // (spons, sabun, gas LPG, ...) menggantikan badan ikan utuh;
@@ -477,6 +540,10 @@ function createRenderer(canvas) {
         const skinColor = (typeof FishSkins !== 'undefined' && FishSkins.skinColor) ? FishSkins.skinColor(skinId, stage.color) : stage.color;
         drawFish(pp.x, pp.y, player.r, player.heading, skinColor, z, player.stunTimer > 0 ? '#f06292' : 'rgba(255,255,255,0.6)', player.wagPhase, chompOpen(player));
         try { if (typeof FishSkins !== 'undefined' && FishSkins.drawAccessory) FishSkins.drawAccessory(ctx, skinId, pp.x, pp.y, player.r, player.heading, z, player.wagPhase); } catch (e) { /* abaikan */ }
+      }
+      // Pemain yang ke-stun (ubur-ubur / ledakan teman di mabar): bintang pusing
+      if (player.stunTimer > 0) {
+        try { if (typeof drawStunStars === 'function') drawStunStars(ctx, pp.x, pp.y, player.r * z); } catch (e) { /* abaikan */ }
       }
     }
 
@@ -511,15 +578,42 @@ function createRenderer(canvas) {
     }
     ctx.lineCap = 'butt';
 
-    // particles
+    // particles; sparkles (from a meal) draw as little 4-point stars instead of dots
     for (const pt of particles) {
       const p = worldToScreen(pt.x, pt.y);
       ctx.globalAlpha = clamp(pt.life / pt.maxLife, 0, 1);
       ctx.fillStyle = pt.color;
-      ctx.beginPath();
-      ctx.arc(p.x, p.y, pt.r * z, 0, Math.PI * 2);
-      ctx.fill();
+      if (pt.spark) {
+        const s = pt.r * z * 1.8;
+        ctx.beginPath();
+        ctx.moveTo(p.x, p.y - s);
+        ctx.quadraticCurveTo(p.x, p.y, p.x + s, p.y);
+        ctx.quadraticCurveTo(p.x, p.y, p.x, p.y + s);
+        ctx.quadraticCurveTo(p.x, p.y, p.x - s, p.y);
+        ctx.quadraticCurveTo(p.x, p.y, p.x, p.y - s);
+        ctx.fill();
+      } else {
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, pt.r * z, 0, Math.PI * 2);
+        ctx.fill();
+      }
       ctx.globalAlpha = 1;
+    }
+
+    // eat rings: a bright circle that expands and fades for half a second after a meal
+    if (rings) {
+      for (const rg of rings) {
+        const p = worldToScreen(rg.x, rg.y);
+        const a = clamp(rg.life / rg.maxLife, 0, 1);
+        const R = rg.r * z * (1 + (1 - a) * 1.6);
+        ctx.globalAlpha = a * 0.7;
+        ctx.strokeStyle = rg.color;
+        ctx.lineWidth = Math.max(1.5, 2.5 * z * a);
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, R, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+      }
     }
 
     // bubbles

@@ -15,6 +15,8 @@
 <link rel="stylesheet" href="xbox-controller.css?v=1">
 <link rel="stylesheet" href="css/mp.css?v=1">
 <link rel="stylesheet" href="css/skins.css?v=1">
+<link rel="stylesheet" href="css/layout.css?v=1">
+<link rel="stylesheet" href="css/mystery.css?v=1">
 </head>
 <body>
 <canvas id="game"></canvas>
@@ -42,6 +44,11 @@
 </div>
 
 <div id="banner"></div>
+
+<!-- Tombol senjata Mystery Box: satu slot item, tapi tombolnya mengikuti
+     senjata yang sedang dipegang (ikon + nama + warna beda tiap senjata),
+     jadi tiap senjata punya tombolnya sendiri di layar. -->
+<button id="itemBtn" class="item-btn" type="button" hidden>🎁</button>
 
 <div id="overlay">
   <div id="menu">
@@ -77,6 +84,16 @@
     <div class="skin-row">
       <span class="coin-chip" id="coinChip">🪙 <b id="coinCount">0</b></span>
       <button class="btn" id="skinBtn" type="button">🎨 Skin Absurd</button>
+    </div>
+    <!-- Custom layout + backsound. -->
+    <div class="btnRow">
+      <button class="btn secondary" data-layout-open type="button">🎛 Atur Layout</button>
+    </div>
+    <div class="btnRow graphicsRow">
+      <span>Backsound:</span>
+      <button class="btn toggle" data-music="on">Nyala</button>
+      <button class="btn toggle" data-music="off">Mati</button>
+      <input class="musicVol" type="range" min="0" max="100" value="50" aria-label="Volume backsound">
     </div>
     <p class="choose">Pilih kesulitan:</p>
     <div class="btnRow">
@@ -122,6 +139,15 @@
       <span>Suara:</span>
       <button class="btn toggle" data-sound="on">Nyala</button>
       <button class="btn toggle" data-sound="off">Mati</button>
+    </div>
+    <div class="btnRow graphicsRow">
+      <span>Backsound:</span>
+      <button class="btn toggle" data-music="on">Nyala</button>
+      <button class="btn toggle" data-music="off">Mati</button>
+      <input class="musicVol" type="range" min="0" max="100" value="50" aria-label="Volume backsound">
+    </div>
+    <div class="btnRow">
+      <button class="btn secondary" data-layout-open type="button">🎛 Atur Layout</button>
     </div>
   </div>
   <div id="kingPanel" hidden>
@@ -178,7 +204,14 @@
 </div>
 
 <!-- Papan skor live selama mabar. -->
-<div id="mpBoard" hidden><div id="mpBoardList"></div><button class="mp-btn mp-btn-small mp-chat-toggle" id="mpChatBoardBtn" type="button">💬 Chat <span class="mp-chat-badge" hidden>0</span></button></div>
+<div id="mpBoard" hidden><div id="mpBoardList"></div><button class="mp-btn mp-btn-small mp-chat-toggle" id="mpChatBoardBtn" type="button">💬 Chat <span class="mp-chat-badge" hidden>0</span></button> <button class="mp-btn mp-btn-small mp-minimap-toggle" id="mpMinimapBtn" type="button">🗺️ Minimap: Nyala</button></div>
+
+<!-- Minimap mabar (pojok kanan atas, kecil). -->
+<div id="mpMinimapWrap" hidden>
+  <canvas id="mpMinimap" width="150" height="110"></canvas>
+  <button class="mp-btn mp-btn-small" id="mpMinimapCloseBtn" type="button">✕</button>
+  <div class="mp-minimap-cap">🗺️ Minimap Mabar</div>
+</div>
 
 <!-- Layar akhir mabar. -->
 <div id="mpEnd" hidden>
@@ -200,6 +233,29 @@
     <button class="mp-btn" id="skinCloseBtn" type="button">Tutup</button>
   </div>
   <p class="mp-note">Cara dapat koin: makan plankton +1, makan ikan +5, bintang laut +10, ubur-ubur +5, camar +15, Ikan Emas (mabar) +25, naik tahap +50 × tahap, tamat +10 × tahap.</p>
+</div>
+
+<!-- Editor custom layout (posisi + ukuran kontrol). -->
+<div id="layoutEditor" hidden>
+  <h1 class="mp-h">🎛 Atur Layout</h1>
+  <p class="mp-sub">Seret gagang ✥ di analog / tombol untuk memindah. Ukuran lewat slider di bawah.</p>
+  <div class="layout-row">
+    <label for="layoutStickSize">Analog:</label>
+    <input type="range" id="layoutStickSize" min="70" max="150" value="100" aria-label="Ukuran analog">
+    <span id="layoutStickSizeVal">100%</span>
+  </div>
+  <div class="layout-row">
+    <label for="layoutBtnsSize">Tombol:</label>
+    <input type="range" id="layoutBtnsSize" min="70" max="150" value="100" aria-label="Ukuran tombol">
+    <span id="layoutBtnsSizeVal">100%</span>
+  </div>
+  <p class="layout-note">Posisi tidak bisa menutupi strip atas layar (HUD, bar, tombol jeda) dan tidak bisa keluar layar. Layout tersimpan otomatis di HP ini.</p>
+  <div class="mp-status" id="layoutStatus"></div>
+  <div class="mp-row">
+    <button class="mp-btn" id="layoutSaveBtn" type="button">💾 Simpan</button>
+    <button class="mp-btn" id="layoutResetBtn" type="button">↺ Reset</button>
+    <button class="mp-btn" id="layoutCloseBtn" type="button">Tutup</button>
+  </div>
 </div>
 
 <!-- Live chat mabar (P2P, jalur data channel yang sama dengan state). -->
@@ -241,6 +297,7 @@
 <script src="sim/npc.js?v=3"></script>
 <script src="sim/spawn.js?v=2"></script>
 <script src="sim/player.js?v=3"></script>
+<script src="sim/mystery.js?v=1"></script>
 <script src="sim/records.js?v=1"></script>
 <script src="sim/demo.js?v=5"></script>
 <script src="render/scenery.js?v=7"></script>
@@ -251,8 +308,10 @@
 <script src="ui/dialogs.js?v=2"></script>
 <script src="ui/hud.js?v=1"></script>
 <script src="ui/sounds.js?v=1"></script>
+<script src="core/backsound.js?v=1"></script>
 <script src="game.js?v=55"></script>
 <script src="xbox-controller.js?v=1"></script>
+<script src="js/layout.js?v=1"></script>
 <script src="js/skins.js?v=1"></script>
 <script src="js/peerjs.min.js?v=1"></script>
 <script src="js/multiplayer.js?v=1"></script>

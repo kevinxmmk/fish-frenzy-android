@@ -176,6 +176,12 @@ const JELLY_SURFACE_MARGIN = 35; // the top of a bell drifts no closer to the su
 const FISH_HIT = [[0.55, 0.4], [0.05, 0.56], [-0.45, 0.4], [-1.3, 0.28]];
 // The only part that can eat: the head in front of the gill line, [offset along heading, radius]
 const MOUTH_HIT = [0.72, 0.32];
+// Edible body of a fish as one ellipse, for mouthHitsFish (sim/fish.js): [center offset along heading,
+// semi-major along the body, semi-minor across it], in units of r. It matches what fishBodyPath draws:
+// nose +1.0r .. tail joint -0.9r, fattest ~0.70r at mid-body (the drawn belly bulges to ~0.72r).
+const BODY_ELLIPSE = [0.05, 0.95, 0.70];
+// Tail fin, kept as its old circle (same as FISH_HIT[3]): a mouth that only clips the fin still counts
+const TAIL_HIT = [-1.3, 0.28];
 
 // ---------- Danger radar ----------
 // Fish big enough to eat the player, while still out of view, show up as a pulsing red glow at the screen edge

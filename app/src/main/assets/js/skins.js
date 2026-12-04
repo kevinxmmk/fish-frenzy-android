@@ -191,20 +191,48 @@ var BODY_DRAW = {
     sponge: function (ctx, r) {
         rr(ctx, -1.05 * r, -0.45 * r, 2.1 * r, 0.9 * r, 0.18 * r);
         ctx.fillStyle = '#ffd93b'; ctx.fill();
+        /* serat spons: garis-garis vertikal tipis yang tidak rata */
+        ctx.strokeStyle = 'rgba(180,130,0,0.28)';
+        ctx.lineWidth = Math.max(1, 0.03 * r);
+        ctx.lineCap = 'round';
+        for (var i = 0; i < 9; i++) {
+            var fx = (-0.95 + i * 0.24) * r;
+            ctx.beginPath();
+            ctx.moveTo(fx, -0.38 * r);
+            ctx.lineTo(fx + (i % 2 ? 0.06 : -0.05) * r, 0.38 * r);
+            ctx.stroke();
+        }
+        ctx.lineCap = 'butt';
         ctx.fillStyle = 'rgba(0,0,0,0.08)';
         ctx.fillRect(-1.05 * r, 0.2 * r, 2.1 * r, 0.25 * r);
-        /* scrub pad hijau tua di atas */
+        /* scrub pad hijau tua di atas, berserat kasar (anyaman silang) */
         rr(ctx, -1.08 * r, -0.64 * r, 2.16 * r, 0.34 * r, 0.12 * r);
         ctx.fillStyle = '#0a5c34'; ctx.fill();
+        ctx.strokeStyle = 'rgba(255,255,255,0.16)';
+        ctx.lineWidth = Math.max(1, 0.025 * r);
+        for (var j = 0; j < 8; j++) {
+            var sx = (-1.0 + j * 0.28) * r;
+            ctx.beginPath(); ctx.moveTo(sx, -0.62 * r); ctx.lineTo(sx + 0.14 * r, -0.32 * r); ctx.stroke();
+            ctx.beginPath(); ctx.moveTo(sx + 0.14 * r, -0.62 * r); ctx.lineTo(sx, -0.32 * r); ctx.stroke();
+        }
         ctx.fillStyle = 'rgba(0,0,0,0.25)';
         for (var i = 0; i < 14; i++) {
             var px = -1.0 * r + (i % 7) * 0.3 * r, py = -0.58 * r + Math.floor(i / 7) * 0.14 * r;
             ctx.beginPath(); ctx.arc(px, py, 0.035 * r, 0, Math.PI * 2); ctx.fill();
         }
-        /* pori-pori spons */
-        ctx.fillStyle = 'rgba(150,100,0,0.35)';
-        var pores = [[-0.7, 0.05], [-0.3, -0.15], [0.1, 0.15], [0.5, -0.05], [0.8, 0.1], [-0.5, 0.25], [0.3, 0.3], [-0.05, -0.3]];
-        pores.forEach(function (p) { ctx.beginPath(); ctx.arc(p[0] * r, p[1] * r, 0.05 * r, 0, Math.PI * 2); ctx.fill(); });
+        /* pori-pori spons: padat, ukuran bervariasi, ada yang dalam (gelap) ada yang dangkal */
+        var pores = [[-0.7, 0.05, 0.06], [-0.3, -0.15, 0.045], [0.1, 0.15, 0.07], [0.5, -0.05, 0.05], [0.8, 0.1, 0.06], [-0.5, 0.25, 0.05], [0.3, 0.3, 0.045], [-0.05, -0.3, 0.055], [-0.85, -0.2, 0.05], [0.65, 0.28, 0.04], [-0.15, 0.28, 0.06], [0.9, -0.25, 0.045], [0.0, 0.0, 0.04], [-0.45, -0.32, 0.04], [0.45, -0.3, 0.05], [0.75, -0.35, 0.035]];
+        pores.forEach(function (p) {
+            ctx.fillStyle = 'rgba(150,100,0,0.35)';
+            ctx.beginPath(); ctx.arc(p[0] * r, p[1] * r, p[2] * r, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = 'rgba(255,240,150,0.5)';
+            ctx.beginPath(); ctx.arc((p[0] - 0.02) * r, (p[1] - 0.02) * r, p[2] * r * 0.4, 0, Math.PI * 2); ctx.fill();
+        });
+        /* tepi spons: garis gelap tipis supaya kotaknya tegas */
+        ctx.strokeStyle = 'rgba(150,100,0,0.3)';
+        ctx.lineWidth = Math.max(1, 0.03 * r);
+        rr(ctx, -1.05 * r, -0.45 * r, 2.1 * r, 0.9 * r, 0.18 * r);
+        ctx.stroke();
         /* busa sabun */
         bubble(ctx, 0.85 * r, -0.7 * r, 0.16 * r, 0.9);
         bubble(ctx, 1.05 * r, -0.5 * r, 0.11 * r, 0.8);
@@ -216,6 +244,27 @@ var BODY_DRAW = {
     soap: function (ctx, r) {
         rr(ctx, -1.0 * r, -0.42 * r, 2.0 * r, 0.84 * r, 0.4 * r);
         ctx.fillStyle = '#f8bbd0'; ctx.fill();
+        /* pusaran sabun: busur-busur tipis melengkung */
+        ctx.strokeStyle = 'rgba(255,255,255,0.4)';
+        ctx.lineWidth = Math.max(1, 0.04 * r);
+        ctx.lineCap = 'round';
+        [[-0.5, -0.05, 0.3], [0.2, 0.1, 0.38], [-0.1, 0.22, 0.25]].forEach(function (s) {
+            ctx.beginPath();
+            ctx.arc(s[0] * r, s[1] * r, s[2] * r, Math.PI * 1.1, Math.PI * 1.9);
+            ctx.stroke();
+        });
+        ctx.strokeStyle = 'rgba(194,24,91,0.18)';
+        [[-0.4, 0.15, 0.28], [0.35, -0.15, 0.3]].forEach(function (s) {
+            ctx.beginPath();
+            ctx.arc(s[0] * r, s[1] * r, s[2] * r, Math.PI * 0.1, Math.PI * 0.8);
+            ctx.stroke();
+        });
+        ctx.lineCap = 'butt';
+        /* cap SABUN di tengah */
+        ctx.fillStyle = 'rgba(194,24,91,0.55)';
+        ctx.font = 'bold ' + (0.2 * r) + 'px sans-serif';
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText('SABUN', 0, 0.02 * r);
         ctx.fillStyle = 'rgba(255,255,255,0.55)';
         ctx.fillRect(-0.85 * r, -0.3 * r, 1.7 * r, 0.16 * r);
         ctx.fillStyle = 'rgba(194,24,91,0.25)';
@@ -229,6 +278,23 @@ var BODY_DRAW = {
         ctx.fillStyle = '#00897b'; ctx.fill();
         rr(ctx, -0.95 * r, -0.32 * r, 1.9 * r, 0.64 * r, 0.32 * r);
         ctx.fillStyle = '#26a69a'; ctx.fill();
+        /* alur sol: garis-garis melintang di telapak */
+        ctx.strokeStyle = 'rgba(0,0,0,0.18)';
+        ctx.lineWidth = Math.max(1, 0.04 * r);
+        for (var g = 0; g < 5; g++) {
+            var gx = (-0.75 + g * 0.38) * r;
+            ctx.beginPath();
+            ctx.moveTo(gx, -0.3 * r);
+            ctx.lineTo(gx, 0.3 * r);
+            ctx.stroke();
+        }
+        /* jahitan tepi: titik-titik kecil mengikuti pinggir sol */
+        ctx.fillStyle = 'rgba(255,255,255,0.5)';
+        for (var s = 0; s < 10; s++) {
+            ctx.beginPath();
+            ctx.arc((-0.9 + s * 0.2) * r, -0.38 * r, 0.025 * r, 0, Math.PI * 2);
+            ctx.fill();
+        }
         /* tali jepit */
         ctx.strokeStyle = '#004d40';
         ctx.lineWidth = Math.max(1.5, 0.09 * r);
@@ -247,10 +313,27 @@ var BODY_DRAW = {
         ctx.strokeStyle = '#bdbdbd';
         ctx.lineWidth = Math.max(1, 0.05 * r);
         ctx.stroke();
-        /* dua lubang colokan */
+        /* dua lubang colokan + bayangan dalam lubang */
         ctx.fillStyle = '#212121';
         ctx.beginPath(); ctx.arc(-0.35 * r, 0, 0.17 * r, 0, Math.PI * 2); ctx.fill();
         ctx.beginPath(); ctx.arc(0.35 * r, 0, 0.17 * r, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = 'rgba(0,0,0,0.35)';
+        ctx.lineWidth = Math.max(1, 0.03 * r);
+        ctx.beginPath(); ctx.arc(-0.35 * r, 0, 0.21 * r, 0, Math.PI * 2); ctx.stroke();
+        ctx.beginPath(); ctx.arc(0.35 * r, 0, 0.21 * r, 0, Math.PI * 2); ctx.stroke();
+        /* kilau plastik di pojok kiri atas */
+        ctx.fillStyle = 'rgba(255,255,255,0.55)';
+        ctx.beginPath();
+        ctx.moveTo(-0.7 * r, -0.7 * r);
+        ctx.lineTo(-0.35 * r, -0.7 * r);
+        ctx.lineTo(-0.7 * r, -0.35 * r);
+        ctx.closePath();
+        ctx.fill();
+        /* tulisan 220V di bawah */
+        ctx.fillStyle = 'rgba(0,0,0,0.35)';
+        ctx.font = 'bold ' + (0.18 * r) + 'px sans-serif';
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText('220V', 0, 0.55 * r);
         /* saklar merah + sekrup sudut */
         ctx.fillStyle = '#e53935';
         ctx.beginPath(); ctx.arc(0.55 * r, -0.55 * r, 0.09 * r, 0, Math.PI * 2); ctx.fill();
@@ -284,6 +367,14 @@ var BODY_DRAW = {
             ctx.quadraticCurveTo(0.35 * r, y0 + 0.12 * r, 0.7 * r, y0);
             ctx.stroke();
         }
+        /* daun bawang: potongan hijau kecil di atas mie */
+        ctx.fillStyle = '#66bb6a';
+        [[-0.4, -0.72], [0.1, -0.78], [0.45, -0.68], [-0.15, -0.6]].forEach(function (p) {
+            ctx.fillRect(p[0] * r, p[1] * r, 0.12 * r, 0.07 * r);
+        });
+        /* bayangan bawah mangkuk */
+        ctx.fillStyle = 'rgba(0,0,0,0.15)';
+        ctx.fillRect(-0.6 * r, 0.42 * r, 1.2 * r, 0.13 * r);
         ctx.strokeStyle = '#8d6e63';
         ctx.lineWidth = Math.max(1.5, 0.07 * r);
         ctx.beginPath(); ctx.moveTo(0.3 * r, -0.6 * r); ctx.lineTo(0.75 * r, -1.25 * r); ctx.stroke();
@@ -307,6 +398,16 @@ var BODY_DRAW = {
         ctx.font = 'bold ' + (0.42 * r) + 'px sans-serif';
         ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
         ctx.fillText('LPG', -0.45 * r, 0.02 * r);
+        /* metal disikat: garis vertikal tipis + tulisan kapasitas */
+        ctx.strokeStyle = 'rgba(255,255,255,0.12)';
+        ctx.lineWidth = Math.max(1, 0.03 * r);
+        for (var b = 0; b < 4; b++) {
+            var bx = (-0.7 + b * 0.35) * r;
+            ctx.beginPath(); ctx.moveTo(bx, -0.45 * r); ctx.lineTo(bx, 0.45 * r); ctx.stroke();
+        }
+        ctx.fillStyle = 'rgba(255,255,255,0.8)';
+        ctx.font = 'bold ' + (0.2 * r) + 'px sans-serif';
+        ctx.fillText('3 KG', 0.35 * r, 0.3 * r);
     },
     gallon: function (ctx, r) {
         rr(ctx, -1.0 * r, -0.55 * r, 2.0 * r, 1.1 * r, 0.35 * r);
@@ -316,17 +417,28 @@ var BODY_DRAW = {
         [-0.5, 0, 0.5].forEach(function (x) {
             ctx.beginPath(); ctx.moveTo(x * r, -0.5 * r); ctx.lineTo(x * r, 0.5 * r); ctx.stroke();
         });
-        /* leher + tutup di depan */
+        /* leher + tutup di depan (dengan gerigi tutup) */
         ctx.fillStyle = 'rgba(100,180,255,0.8)';
         ctx.fillRect(0.95 * r, -0.3 * r, 0.25 * r, 0.6 * r);
         ctx.fillStyle = '#1565c0';
         ctx.fillRect(1.12 * r, -0.38 * r, 0.22 * r, 0.76 * r);
+        ctx.strokeStyle = 'rgba(255,255,255,0.5)';
+        ctx.lineWidth = Math.max(1, 0.03 * r);
+        for (var c = 0; c < 4; c++) {
+            var cy = (-0.28 + c * 0.19) * r;
+            ctx.beginPath(); ctx.moveTo(1.12 * r, cy); ctx.lineTo(1.34 * r, cy); ctx.stroke();
+        }
         /* garis air */
         ctx.strokeStyle = 'rgba(255,255,255,0.85)';
         ctx.lineWidth = Math.max(1, 0.04 * r);
         ctx.beginPath(); ctx.moveTo(-0.9 * r, 0.1 * r); ctx.lineTo(0.9 * r, 0.1 * r); ctx.stroke();
+        /* kolom kilau di kiri + gelembung di dalam air */
+        ctx.fillStyle = 'rgba(255,255,255,0.35)';
+        ctx.fillRect(-0.85 * r, -0.45 * r, 0.18 * r, 0.9 * r);
         bubble(ctx, -0.5 * r, -0.2 * r, 0.1 * r, 0.8);
         bubble(ctx, 0.2 * r, 0.3 * r, 0.08 * r, 0.7);
+        bubble(ctx, 0.55 * r, -0.3 * r, 0.07 * r, 0.7);
+        bubble(ctx, -0.2 * r, 0.35 * r, 0.06 * r, 0.6);
     },
     mattress: function (ctx, r) {
         rr(ctx, -1.15 * r, -0.5 * r, 2.3 * r, 1.0 * r, 0.2 * r);
@@ -343,6 +455,20 @@ var BODY_DRAW = {
         ctx.lineWidth = Math.max(1, 0.04 * r);
         rr(ctx, -1.15 * r, -0.5 * r, 2.3 * r, 1.0 * r, 0.2 * r);
         ctx.stroke();
+        /* kancing kasur: 4 titik cekung di pertemuan garis */
+        [[-0.55, -0.2], [0.05, 0.1], [-0.55, 0.4], [0.45, -0.2]].forEach(function (p) {
+            ctx.fillStyle = 'rgba(100,150,200,0.55)';
+            ctx.beginPath(); ctx.arc(p[0] * r, p[1] * r, 0.06 * r, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = 'rgba(255,255,255,0.7)';
+            ctx.beginPath(); ctx.arc((p[0] - 0.02) * r, (p[1] - 0.02) * r, 0.02 * r, 0, Math.PI * 2); ctx.fill();
+        });
+        /* jahitan: titik-titik di sepanjang tepi kasur */
+        ctx.fillStyle = 'rgba(100,150,200,0.6)';
+        for (var t = 0; t < 12; t++) {
+            ctx.beginPath();
+            ctx.arc((-1.05 + t * 0.19) * r, 0.42 * r, 0.02 * r, 0, Math.PI * 2);
+            ctx.fill();
+        }
         /* bantal di depan */
         ctx.save();
         ctx.translate(0.62 * r, -0.18 * r);
@@ -378,6 +504,20 @@ var BODY_DRAW = {
         });
         ctx.fillStyle = '#e53935';
         ctx.beginPath(); ctx.arc(0.55 * r, 0.15 * r, 0.11 * r, 0, Math.PI * 2); ctx.fill();
+        /* lampu hijau WARM di samping tombol + garis sikat horizontal di badan */
+        ctx.fillStyle = '#43a047';
+        ctx.beginPath(); ctx.arc(0.55 * r, -0.12 * r, 0.06 * r, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = 'rgba(0,0,0,0.07)';
+        ctx.lineWidth = Math.max(1, 0.03 * r);
+        for (var h = 0; h < 3; h++) {
+            var hy = (-0.15 + h * 0.18) * r;
+            ctx.beginPath(); ctx.moveTo(-0.9 * r, hy); ctx.lineTo(0.9 * r, hy); ctx.stroke();
+        }
+        /* kilau tutup */
+        ctx.fillStyle = 'rgba(255,255,255,0.5)';
+        ctx.beginPath();
+        ctx.ellipse(-0.35 * r, -0.45 * r, 0.3 * r, 0.08 * r, -0.2, 0, Math.PI * 2);
+        ctx.fill();
         ctx.fillStyle = 'rgba(0,0,0,0.25)';
         ctx.fillRect(-0.95 * r, 0.45 * r, 1.9 * r, 0.15 * r);
         ctx.lineCap = 'butt';
@@ -423,6 +563,16 @@ function drawAccessory(ctx, id, sx, sy, r, heading, z, wag) {
         ctx.fill(); ctx.stroke();
         ctx.fillStyle = '#e53935';
         ctx.beginPath(); ctx.arc(0, -0.05 * r, 0.07 * r, 0, Math.PI * 2); ctx.fill();
+        /* kilau permata: bintang kecil putih di atas permata */
+        ctx.fillStyle = 'rgba(255,255,255,0.95)';
+        var sp = 0.09 * r;
+        ctx.beginPath();
+        ctx.moveTo(0, -0.05 * r - sp);
+        ctx.quadraticCurveTo(0, -0.05 * r, 0 + sp, -0.05 * r);
+        ctx.quadraticCurveTo(0, -0.05 * r, 0, -0.05 * r + sp);
+        ctx.quadraticCurveTo(0, -0.05 * r, 0 - sp, -0.05 * r);
+        ctx.quadraticCurveTo(0, -0.05 * r, 0, -0.05 * r - sp);
+        ctx.fill();
     } else {
         /* pelangi: bintang-bintang kecil berkelip di sekeliling ikan */
         var t = Date.now() / 300;
