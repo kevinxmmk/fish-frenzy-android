@@ -9,6 +9,17 @@
    garis putus-putus dari mulut ke arah berenang + lingkaran target di
    ujungnya; ikan pertama yang kena garis ditandai 🎯 merah.
 
+   AUTO-AIM: senjata yang punya garis bidik (granat / RPG / jaring)
+   OTOMATIS mengunci target terdekat yang valid — ikan NPC yang bisa
+   dimakan (lebih kecil dari pemain, aturan EAT_MARGIN yang sama
+   seperti makan) atau pemain lain di mabar (yang juga lebih kecil).
+   Garis bidik + 🎯 mengikuti target yang dikunci, dan proyektil
+   meluncur ke arah target itu — pemain tidak perlu mengarahkan
+   manual lagi. Kalau tidak ada target yang valid dalam jangkauan
+   senjata, tembakan jalan lurus seperti biasa (arah berenang).
+   Bom Waktu (ditaruh di tempat) dan item self (cabai / gelembung)
+   tidak pakai auto-aim.
+
    ATURAN PALING PENTING: sistem makan / tumbuh TIDAK diubah. Makin
    banyak makan, makin gede (Burayak → Raja Laut) tetap berlaku.
    Mystery box cuma menambah item — tidak mengubah ukuran, kecepatan
@@ -394,6 +405,14 @@ function useMysteryItem() {
     var item = mysteryItem;
     var p = myPlayer();
     if (!p) return false;
+    /* Auto-aim: kunci target SEBELUM slot item dikosongkan, karena
+       findAutoTarget() membaca senjata yang sedang dipegang. */
+    var mouth = mouthOf(p);
+    var fireDir = p.heading;
+    if (item.aim) {
+        var lock = findAutoTarget();
+        if (lock) fireDir = Math.atan2(lock.y - mouth.y, lock.x - mouth.x);
+    }
     mysteryItem = null;
     mysteryCooldown = USE_COOLDOWN;
 
@@ -414,7 +433,6 @@ function useMysteryItem() {
         return true;
     }
 
-    var mouth = mouthOf(p);
     if (item.kind === 'placed') {
         /* Bom Waktu: ditaruh di tempat (sedikit di depan mulut), diam. */
         mysteryProjectiles.push({
@@ -424,11 +442,12 @@ function useMysteryItem() {
         });
         doBanner('🧨 Bom Waktu dipasang! Meledak 2 detik lagi — minggir!');
     } else {
-        /* Granat / RPG / Jaring: meluncur ke arah berenang (heading). */
+        /* Granat / RPG / Jaring: meluncur ke arah target auto-aim
+           (fireDir, sudah dihitung di atas) atau arah berenang. */
         var sp = item.speed;
         mysteryProjectiles.push({
             kind: item.kind, item: item, x: mouth.x, y: mouth.y,
-            vx: Math.cos(p.heading) * sp, vy: Math.sin(p.heading) * sp,
+            vx: Math.cos(fireDir) * sp, vy: Math.sin(fireDir) * sp,
             speed: sp, dist: 0, maxDist: item.range,
             fuse: item.fuse || 0, trailT: 0
         });
@@ -440,28 +459,42 @@ function useMysteryItem() {
 }
 
 /* ---------------- Garis bidik (aim line) ----------------
-   Hanya untuk senjata yang aim: true (granat / RPG / jaring) dan
-   hanya saat siap ditembak (pegang item + cooldown habis). Garis
-   dari mulut ke arah berenang, sepanjang jangkauan senjata.
-   Target = ikan pertama yang kena garis (NPC dulu, lalu pemain lain
-   di mabar) — ditandai 🎯 merah. */
-function aimInfo() {
+   AUTO-AIM: sebelum garis digambar, cari target terdekat yang valid
+   (findAutoTarget). Kalau ada yang dikunci, garis + proyektil
+   mengarah ke target itu (bukan ke arah berenang); kalau tidak ada,
+   garis jalan lurus searah berenang seperti biasa. */
+function eatMargin() {
+    try { return (typeof EAT_MARGIN !== 'undefined') ? EAT_MARGIN : 1.15; } catch (e) { return 1.15; }
+}
+/* Bisa dimakan? Aturan yang sama seperti makan biasa (sim/player.js):
+   pemain harus lebih besar dari mangsa dikali EAT_MARGIN. */
+function canEatTarget(preyR) {
+    var p = myPlayer();
+    if (!p) return false;
+    return p.r > preyR * eatMargin();
+}
+/* Cari target auto-aim terdekat yang valid untuk senjata yang sedang
+   dipegang (hanya senjata aim: true). Valid = ikan NPC yang bisa
+   dimakan, atau pemain lain di mabar yang juga lebih kecil dari
+   pemain (bukan diri sendiri — diri sendiri tidak pernah ada di
+   daftar remotePlayers). Jarak diukur dari mulut, dan target harus
+   berada dalam jangkauan senjata. Mengembalikan null kalau tidak
+   ada target yang valid (tembakan nanti jalan lurus). */
+function findAutoTarget() {
     if (!isPlaying() || isDemoRun()) return null;
     if (!mysteryItem || !mysteryItem.aim) return null;
-    if (mysteryCooldown > 0) return null;
     var p = myPlayer();
     if (!p) return null;
-    var mouth = mouthOf(p);
     var range = mysteryItem.range || 500;
-    var x1 = mouth.x + Math.cos(p.heading) * range;
-    var y1 = mouth.y + Math.sin(p.heading) * range;
-    var best = null, bestT = Infinity;
+    var mouth = mouthOf(p);
+    var margin = eatMargin();
+    var best = null, bestD = Infinity;
     function consider(cx, cy, cr, ref) {
-        var d = distToSeg(cx, cy, mouth.x, mouth.y, x1, y1);
-        if (d > cr * 1.2 + 6) return;
-        var along = (cx - mouth.x) * Math.cos(p.heading) + (cy - mouth.y) * Math.sin(p.heading);
-        if (along < 0 || along > range) return;
-        if (along < bestT) { bestT = along; best = { x: cx, y: cy, r: cr, ref: ref }; }
+        if (cr * margin >= p.r) return; /* lebih besar / sama besar: tidak bisa dimakan */
+        var d = dist2(mouth.x, mouth.y, cx, cy) - cr;
+        if (d < 0) d = 0;
+        if (d > range) return; /* di luar jangkauan senjata */
+        if (d < bestD) { bestD = d; best = { x: cx, y: cy, r: cr, ref: ref, dist: d }; }
     }
     var list = npcList();
     for (var i = 0; i < list.length; i++) consider(list[i].x, list[i].y, list[i].r, { kind: 'npc', fish: list[i] });
@@ -471,7 +504,46 @@ function aimInfo() {
             for (var j = 0; j < remotes.length; j++) consider(remotes[j].x, remotes[j].y, remotes[j].r, { kind: 'player', name: remotes[j].name });
         }
     } catch (e) { /* abaikan */ }
-    return { x0: mouth.x, y0: mouth.y, x1: x1, y1: y1, range: range, item: mysteryItem, target: best };
+    return best;
+}
+function aimInfo() {
+    if (!isPlaying() || isDemoRun()) return null;
+    if (!mysteryItem || !mysteryItem.aim) return null;
+    if (mysteryCooldown > 0) return null;
+    var p = myPlayer();
+    if (!p) return null;
+    var mouth = mouthOf(p);
+    var range = mysteryItem.range || 500;
+    /* Auto-aim: kunci target terdekat yang valid; garis mengarah ke
+       target itu. Tanpa kunci, garis searah berenang seperti biasa. */
+    var lock = findAutoTarget();
+    var dir = lock ? Math.atan2(lock.y - mouth.y, lock.x - mouth.x) : p.heading;
+    var x1, y1;
+    if (lock) { x1 = lock.x; y1 = lock.y; }
+    else {
+        x1 = mouth.x + Math.cos(p.heading) * range;
+        y1 = mouth.y + Math.sin(p.heading) * range;
+    }
+    var best = lock, bestT = lock ? dist2(mouth.x, mouth.y, lock.x, lock.y) : Infinity;
+    /* Tanpa kunci: target = ikan pertama yang kena garis (perilaku lama). */
+    if (!lock) {
+        function consider(cx, cy, cr, ref) {
+            var d = distToSeg(cx, cy, mouth.x, mouth.y, x1, y1);
+            if (d > cr * 1.2 + 6) return;
+            var along = (cx - mouth.x) * Math.cos(dir) + (cy - mouth.y) * Math.sin(dir);
+            if (along < 0 || along > range) return;
+            if (along < bestT) { bestT = along; best = { x: cx, y: cy, r: cr, ref: ref }; }
+        }
+        var list = npcList();
+        for (var i = 0; i < list.length; i++) consider(list[i].x, list[i].y, list[i].r, { kind: 'npc', fish: list[i] });
+        try {
+            if (mp.active && mp.remotePlayers) {
+                var remotes = mp.remotePlayers() || [];
+                for (var j = 0; j < remotes.length; j++) consider(remotes[j].x, remotes[j].y, remotes[j].r, { kind: 'player', name: remotes[j].name });
+            }
+        } catch (e) { /* abaikan */ }
+    }
+    return { x0: mouth.x, y0: mouth.y, x1: x1, y1: y1, range: range, item: mysteryItem, target: best, locked: !!lock, dir: dir };
 }
 
 /* ---------------- Update (dipanggil game.js tiap frame) ---------------- */
@@ -755,8 +827,9 @@ function drawMysteryWorld(ctx, toScreen, z) {
         ctx.restore();
     }
 }
-/* Garis bidik: garis putus-putus dari mulut searah berenang +
-   lingkaran target di ujung + 🎯 merah di ikan pertama yang kena garis. */
+/* Garis bidik: garis putus-putus dari mulut ke arah target auto-aim
+   (atau searah berenang kalau tidak ada yang dikunci) + lingkaran
+   target di ujung + 🎯 merah di ikan yang dikunci. */
 function drawMysteryAim(ctx, toScreen, z) {
     if (!ctx || typeof toScreen !== 'function') return;
     var aim = aimInfo();
@@ -903,6 +976,8 @@ var Mystery = {
     update: updateMystery,
     use: useMysteryItem,
     aimInfo: aimInfo,
+    findAutoTarget: findAutoTarget,
+    canEatTarget: canEatTarget,
     applyBlast: applyBlast,
     stunNpc: stunNpc,
     onBoxList: onBoxList,

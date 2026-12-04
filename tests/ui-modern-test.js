@@ -80,10 +80,11 @@ for (const f of walk(ASSETS, [])) {
     else if (sha(f) !== sha(basisFile)) changedJs.push(rel);
 }
 /* Gabungan: file JS yang berubah hanya js/layout.js + js/multiplayer.js
-   (voice chat + panel layout/chat); ui-modern sendiri tidak mengubah JS. */
-const KNOWN_CHANGED_JS = new Set(['js/layout.js', 'js/multiplayer.js']);
+   (voice chat + panel layout/chat) dan sim/mystery.js (auto-aim);
+   ui-modern sendiri tidak mengubah JS. */
+const KNOWN_CHANGED_JS = new Set(['js/layout.js', 'js/multiplayer.js', 'sim/mystery.js']);
 const unexpectedJs = changedJs.filter((rel) => !KNOWN_CHANGED_JS.has(rel));
-check('file JS yang berubah vs basis hanya js/layout.js + js/multiplayer.js (' + walk(ASSETS, []).length + ' file dicek)', unexpectedJs.length === 0, unexpectedJs);
+check('file JS yang berubah vs basis hanya js/layout.js + js/multiplayer.js + sim/mystery.js (' + walk(ASSETS, []).length + ' file dicek)', unexpectedJs.length === 0, unexpectedJs);
 
 /* 4. CSS baru valid secara struktur. */
 const stripped = modern.replace(/\/\*[\s\S]*?\*\//g, '');
