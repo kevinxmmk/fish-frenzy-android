@@ -1439,6 +1439,8 @@ function renderFrame() {
             var skinId = (st.skin) || (p.skin || 'classic');
             var drewBody = false;
             try { if (typeof FishSkins !== 'undefined' && FishSkins.drawBodySkin) drewBody = FishSkins.drawBodySkin(ctx, skinId, sp.x, sp.y, st.r, st.heading, sp.z, st.wag || 0); } catch (e) { drewBody = false; }
+            /* Efek dash skin teman (misal Truk Muat Sawit pas ngedash). */
+            try { if (typeof FishSkins !== 'undefined' && FishSkins.drawSkinDash) FishSkins.drawSkinDash(ctx, skinId, sp.x, sp.y, st.r, st.heading, sp.z, st.wag || 0, st.boosting); } catch (e) { /* abaikan */ }
             if (!drewBody) {
                 var bodyColor = color;
                 try { if (typeof FishSkins !== 'undefined' && FishSkins.skinColor) bodyColor = FishSkins.skinColor(skinId, color); } catch (e) { /* abaikan */ }

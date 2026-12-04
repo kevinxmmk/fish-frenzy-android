@@ -536,6 +536,8 @@ function createRenderer(canvas) {
       const skinId = (typeof FishSkins !== 'undefined' && FishSkins.currentSkinId) ? FishSkins.currentSkinId() : 'classic';
       let drewBody = false;
       try { if (typeof FishSkins !== 'undefined' && FishSkins.drawBodySkin) drewBody = FishSkins.drawBodySkin(ctx, skinId, pp.x, pp.y, player.r, player.heading, z, player.wagPhase); } catch (e) { drewBody = false; }
+      /* Efek dash skin (misal Truk Muat Sawit pas ngedash: asap + buah sawit + garis kecepatan + klakson). */
+      try { if (typeof FishSkins !== 'undefined' && FishSkins.drawSkinDash) FishSkins.drawSkinDash(ctx, skinId, pp.x, pp.y, player.r, player.heading, z, player.wagPhase, player.boosting); } catch (e) { /* abaikan */ }
       if (!drewBody) {
         const skinColor = (typeof FishSkins !== 'undefined' && FishSkins.skinColor) ? FishSkins.skinColor(skinId, stage.color) : stage.color;
         drawFish(pp.x, pp.y, player.r, player.heading, skinColor, z, player.stunTimer > 0 ? '#f06292' : 'rgba(255,255,255,0.6)', player.wagPhase, chompOpen(player));

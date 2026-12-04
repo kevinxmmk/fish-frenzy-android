@@ -74,8 +74,10 @@ gede, dari Burayak sampai Raja Laut). Temanya barang-barang rumah
 paling random dan absurd: **Spon Cuci Piring** (kotak, kuning,
 scrub hijau tua — gratis dari awal), Sabun Batangan, Sandal Jepit,
 Stop Kontak, Mie Instan, Gas LPG, Galon Air, Kasur, Rice Cooker,
-Mahkota Raja Laut, sampai Pelangi Ajaib. Makin nggak masuk akal,
-makin bagus.
+Mahkota Raja Laut, Pelangi Ajaib, sampai **Truk Muat Sawit**
+(🪙 2500, skin termahal — pas ngedash, knalpotnya ngebul, buah
+sawit beterbangan, ada garis kecepatan + klakson "TET-TET!").
+Makin nggak masuk akal, makin bagus.
 
 Koin didapat dari main: makan plankton +1, makan ikan +5, bintang
 laut +10, ubur-ubur +5, camar +15, Ikan Emas (mabar) +25, naik tahap

@@ -13,7 +13,12 @@ kekuatan makan tetap ikut sistem makan yang sudah ada. Skin tidak
 menambah kecepatan, damage, atau ukuran. Spons cuci piring sebesar
 Raja Laut tetap sebesar Raja Laut — cuma bentuknya spons.
 
-## Daftar skin (12)
+SATU pengecualian kecil, khusus Truk Muat Sawit: efek visual
+**khusus pas ngedash** (knalpot ngebul + buah sawit beterbangan +
+garis kecepatan + klakson "TET-TET!"). Efek visual saja, hanya saat
+dash, dan tidak mengubah ukuran/kecepatan/kekuatan makan siapa pun.
+
+## Daftar skin (13)
 
 | Skin | Harga | Jenis | Deskripsi |
 | --- | --- | --- | --- |
@@ -29,6 +34,7 @@ Raja Laut tetap sebesar Raja Laut — cuma bentuknya spons.
 | Rice Cooker | 🪙 1200 | Benda | Rice cooker yang nasinya sudah matang sejak 2019. Sekarang dia masak... ikan lain. |
 | Mahkota Raja Laut | 🪙 1500 | Ikan + mahkota | Bukan barang rumah, tapi raja tetap butuh mahkota. Bonus wibawa +0. |
 | Pelangi Ajaib | 🪙 2000 | Ikan warna-warni | Ikan yang warnanya ganti-ganti sendiri. Ilmuwan masih bingung, ikannya juga. |
+| Truk Muat Sawit | 🪙 2500 | Benda (truk) | Truk yang nyasar ke laut sambil muat sawit. Tandan buahnya jatuh-jatuh, lumayan buat jajan. Klaksonnya bunyi "tet-tet" di bawah air. **Skin termahal — punya efek khusus pas ngedash (lihat bawah).** |
 
 ### Spon Cuci Piring — desain persis referensi user
 
@@ -37,6 +43,26 @@ lapisan atas **hijau tua** (scrub pad), berpori, ada busa sabun.
 Kotaknya yang jadi ciri khas — tetap bisa berenang/bergerak kayak
 ikan player biasa (miring mengikuti arah berenang + goyang halus),
 dan ikut membesar mengikuti sistem tumbuh yang sudah ada.
+
+### Truk Muat Sawit — skin ke-13 + efek khusus pas ngedash
+
+Truk bak terbuka yang nyasar ke laut: bak baja biru-abu bertuliskan
+**SAWIT**, penuh 3 tandan buah sawit oranye-merah berduri, kabin
+kuning di depan (kaca biru, lampu, gril), 3 roda hitam. Bukan bentuk
+ikan sama sekali — sama seperti skin absurd lainnya.
+
+**Efek khusus (hanya saat NGEDASH, bukan permanen):** selama pemain
+menahan dash (tombol boost / stamina masih ada), di belakang truk
+muncul: asap knalpot abu-abu yang mengembang, buah sawit oranye yang
+beterbangan ke belakang, garis kecepatan putih di samping truk, dan
+klakson visual **"TET-TET!"** berkedip di atas kabin. Begitu dash
+berhenti, efeknya langsung hilang. Di mabar, efek dash teman juga
+kelihatan — karena status dash (`boosting`) ikut terkirim di state
+10 Hz. Efek ini murni visual: tidak menambah kecepatan, tidak
+menambah koin, tidak mengubah kekuatan makan.
+
+Harga **🪙 2500** — skin termahal, di atas Pelangi Ajaib (2000).
+Butuh kira-kira 5–8 run sampai Hiu untuk menabungnya.
 
 ## Cara dapat koin
 
@@ -83,19 +109,24 @@ Bahasa Indonesia + deskripsi). Semua di
 - **Baru `js/skins.js`** — semua logika skin + koin: daftar skin,
   dompet, toko, gambar skin di canvas, hook koin dari event game
   (`GameEvents` 'eat'/'gull'/'stageUp'/'gameOver' + Ikan Emas).
+  Termasuk gambar Truk Muat Sawit + `drawSkinDash` (efek dash).
   Tidak mengubah file game lain.
 - **Baru `css/skins.css`** — gaya toko skin + chip koin + nama skin
-  di slot lobby.
+  di slot lobby + gaya `.skin-effect` (kotak kuning untuk deskripsi
+  efek khusus di kartu toko).
 - **`index.html`** — chip koin + tombol 🎨 Skin Absurd di menu,
   overlay `#skinShop`, link `css/skins.css`, script `js/skins.js`
   (dimuat sebelum `multiplayer.js`).
 - **`render/render.js`** — gambar pemain: skin 'body' digambar utuh
   menggantikan badan ikan; skin 'tint' mengubah warna + aksesori.
-  Satu-satunya perubahan di file render; NPC/ikan lain tidak
-  disentuh.
+  Ditambah 1 baris: `FishSkins.drawSkinDash(...)` dengan
+  `player.boosting` (efek dash Truk Muat Sawit, pemain sendiri).
+  NPC/ikan lain tidak disentuh.
 - **`js/multiplayer.js`** — skin ikut terkirim di state 10 Hz +
   hello/join/roster, tampil di slot lobby + papan skor, ikan remote
-  digambar dengan skinnya, makan Ikan Emas +25 koin.
+  digambar dengan skinnya, makan Ikan Emas +25 koin. Ditambah 1
+  baris: `FishSkins.drawSkinDash(...)` dengan `st.boosting` (efek
+  dash teman di mabar).
 - **`README.md`** — bagian Toko Skin Absurd + Koin.
 - **`tests/skins-test.js`** — test logika dompet/toko (node).
 - **`SKINS.md`** — file ini.
@@ -110,19 +141,21 @@ disentuh sama sekali.
 ### Test otomatis
 
 ```sh
-node tests/skins-test.js   # logika dompet + toko (harus 40/40 PASS)
+node tests/skins-test.js   # logika dompet + toko + efek dash (harus 52/52 PASS)
 node --check app/src/main/assets/js/skins.js
 node --check app/src/main/assets/js/multiplayer.js
 node --check app/src/main/assets/render/render.js
 node tests/mp-harness.js  # regresi mabar (25/25 PASS)
-node tests/smoke.js       # cek statis (45/45 PASS)
+node tests/smoke.js       # cek statis (63/63 PASS)
 ```
 
 ### Test di APK (setelah push + build)
 
 1. Install APK, buka game: chip 🪙 0 di menu, tombol 🎨 Skin Absurd ada.
-2. Buka toko: 12 kartu skin tampil, Spon Cuci Piring + Ikan Klasik
-   sudah dimiliki (Gratis), sisanya terkunci dengan harga.
+2. Buka toko: 13 kartu skin tampil, Spon Cuci Piring + Ikan Klasik
+   sudah dimiliki (Gratis), sisanya terkunci dengan harga. Kartu
+   **Truk Muat Sawit** paling bawah: 🪙 2500 + kotak kuning
+   "✨ Efek khusus: pas NGEDASH...".
 3. Pakai **Spon Cuci Piring** (gratis), mulai game: ikanmu jadi
    spons kotak kuning + scrub hijau tua, tetap membesar saat makan.
 4. Main satu run: makan plankton/ikan, naik tahap — chip koin di
@@ -133,6 +166,13 @@ node tests/smoke.js       # cek statis (45/45 PASS)
 6. Mabar 2 HP: masing-masing pakai skin beda — cek ikan teman
    tampil dengan skinnya + nama/title, dan nama skin muncul di
    papan skor.
+7. **Efek dash Truk Muat Sawit** (butuh 2500 koin): beli + pakai
+   skinnya, mulai game, tahan tombol dash — di belakang truk muncul
+   asap knalpot + buah sawit beterbangan + garis kecepatan +
+   "TET-TET!" di atas kabin. Lepas tombol dash → semua efek hilang.
+   Berenang biasa (tanpa dash) → tidak ada efek sama sekali.
+   Mabar 2 HP: teman yang pakai truk + ngedash juga kelihatan
+   efeknya di layarmu.
 
 ## Batasan yang diketahui
 
@@ -144,3 +184,5 @@ node tests/smoke.js       # cek statis (45/45 PASS)
   bukan gambar).
 - Skin tidak mengubah hitbox: bentuk benda digambar mengikuti
   radius ikan yang sudah ada (kotak spons selebar ~2,1 × radius).
+- Efek dash Truk Muat Sawit murni visual dan hanya saat dash:
+  tidak menambah kecepatan, koin, atau kekuatan makan.

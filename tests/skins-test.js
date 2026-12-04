@@ -61,16 +61,23 @@ var storage = makeStorage();
 var S = loadSkins(storage);
 
 /* 1. Daftar skin */
-check('12 skin, id unik', S.SKINS.length === 12 && new Set(S.SKINS.map((s) => s.id)).size === 12, S.SKINS.map((s) => s.id));
+check('13 skin, id unik', S.SKINS.length === 13 && new Set(S.SKINS.map((s) => s.id)).size === 13, S.SKINS.map((s) => s.id));
 check('semua skin punya nama + deskripsi + harga >= 0',
     S.SKINS.every((s) => s.name && s.desc && typeof s.price === 'number' && s.price >= 0));
-check('skin benda (body) ada 9 + 2 tint + klasik',
-    S.SKINS.filter((s) => s.kind === 'body').length === 9 && S.SKINS.filter((s) => s.kind === 'tint').length === 3);
+check('skin benda (body) ada 10 + 2 tint + klasik',
+    S.SKINS.filter((s) => s.kind === 'body').length === 10 && S.SKINS.filter((s) => s.kind === 'tint').length === 3);
 check('Spon Cuci Piring gratis (0 koin) dan kind body',
     S.skinById('sponge').price === 0 && S.skinById('sponge').kind === 'body');
-check('harga bertingkat: sabun 100 < lpg 500 < kasur 900 < pelangi 2000',
+check('harga bertingkat: sabun 100 < lpg 500 < kasur 900 < pelangi 2000 < sawit 2500',
     S.skinById('soap').price === 100 && S.skinById('lpg').price === 500 &&
-    S.skinById('mattress').price === 900 && S.skinById('rainbow').price === 2000);
+    S.skinById('mattress').price === 900 && S.skinById('rainbow').price === 2000 &&
+    S.skinById('sawit').price === 2500);
+check('Truk Muat Sawit: skin termahal + efek sawit + deskripsi efek',
+    S.skinById('sawit').price === Math.max.apply(null, S.SKINS.map((s) => s.price)) &&
+    S.skinById('sawit').kind === 'body' && S.skinById('sawit').effect === 'sawit' &&
+    typeof S.skinById('sawit').effectDesc === 'string' && S.skinById('sawit').effectDesc.length > 0);
+check('konstanta efek sawit sudah dihapus (efek dash tidak pakai peluang/koin)',
+    S.SAWIT_CHANCE === undefined && S.SAWIT_BONUS === undefined && typeof S.maybeSawitBonus !== 'function');
 
 /* 2. Keadaan awal */
 check('koin awal 0', S.coinsNow() === 0);
@@ -114,7 +121,7 @@ S.SKINS.filter((s) => s.kind === 'body').forEach(function (s) {
     try { if (S.drawBodySkin(fakeCtx(), s.id, 100, 100, 20, 0.7, 1, 0.6) !== true) allBodyOk = false; }
     catch (e) { allBodyOk = false; }
 });
-check('semua 9 skin benda tergambar tanpa throw', allBodyOk);
+check('semua 10 skin benda tergambar tanpa throw', allBodyOk);
 check('drawAccessory mahkota/pelangi tidak throw', (function () {
     try { S.drawAccessory(fakeCtx(), 'crown', 100, 100, 15, 0, 1, 0); S.drawAccessory(fakeCtx(), 'rainbow', 100, 100, 15, 0, 1, 0); S.drawAccessory(fakeCtx(), 'classic', 100, 100, 15, 0, 1, 0); return true; }
     catch (e) { return false; }
@@ -122,6 +129,42 @@ check('drawAccessory mahkota/pelangi tidak throw', (function () {
 check('drawPreview tidak throw untuk semua skin', (function () {
     try { S.SKINS.forEach((s) => S.drawPreview(fakeCanvas(), s.id)); return true; }
     catch (e) { return false; }
+})());
+
+/* 7b. Efek khusus Truk Muat Sawit — HANYA pas ngedash (boosting) */
+var S4 = loadSkins(makeStorage());
+check('beli sawit tanpa koin gagal, koin tetap 0', S4.buy('sawit').ok === false && S4.coinsNow() === 0);
+S4.awardCoins(2500);
+var rs = S4.buy('sawit');
+check('beli sawit 2500 berhasil, koin 0, langsung dipakai', rs.ok === true && rs.bought === true && S4.coinsNow() === 0 && S4.isOwned('sawit') && S4.currentSkinId() === 'sawit', rs);
+check('drawSkinDash sawit + boosting -> menggambar (true)', (function () {
+    try { return S4.drawSkinDash(fakeCtx(), 'sawit', 100, 100, 20, 0, 1, 0.5, true) === true; }
+    catch (e) { return false; }
+})());
+check('efek HANYA saat dash: sawit tanpa boosting -> tidak menggambar (false)', (function () {
+    try { return S4.drawSkinDash(fakeCtx(), 'sawit', 100, 100, 20, 0, 1, 0.5, false) === false; }
+    catch (e) { return false; }
+})());
+check('skin lain tidak punya efek dash: klasik + boosting -> false', (function () {
+    try { return S4.drawSkinDash(fakeCtx(), 'classic', 100, 100, 20, 0, 1, 0.5, true) === false; }
+    catch (e) { return false; }
+})());
+check('drawSkinDash sawit + boosting tidak throw di semua ukuran', (function () {
+    try { [5, 15, 40].forEach(function (r) { S4.drawSkinDash(fakeCtx(), 'sawit', 100, 100, r, 1.2, 0.8, 0.3, true); }); return true; }
+    catch (e) { return false; }
+})());
+check('tidak ada bonus koin dari efek dash (bukan keunggulan tempur)', S4.coinsNow() === 0);
+check('render.js memanggil drawSkinDash dengan player.boosting', (function () {
+    var src = fs.readFileSync(path.join(__dirname, '..', 'app', 'src', 'main', 'assets', 'render', 'render.js'), 'utf8');
+    return src.includes('FishSkins.drawSkinDash') && src.includes('player.boosting');
+})());
+check('multiplayer.js memanggil drawSkinDash dengan st.boosting (efek teman di mabar)', (function () {
+    var src = fs.readFileSync(path.join(__dirname, '..', 'app', 'src', 'main', 'assets', 'js', 'multiplayer.js'), 'utf8');
+    return src.includes('FishSkins.drawSkinDash') && src.includes('st.boosting');
+})());
+check('skins.css punya gaya .skin-effect untuk kartu toko', (function () {
+    var css = fs.readFileSync(path.join(__dirname, '..', 'app', 'src', 'main', 'assets', 'css', 'skins.css'), 'utf8');
+    return css.includes('.skin-effect');
 })());
 
 /* 8. Tersimpan (reload dengan storage yang sama) */

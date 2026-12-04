@@ -9,6 +9,11 @@
    ada — makin banyak makan, makin gede (Fry → Raja Laut) — TIDAK
    diubah sama sekali. Ukuran, kecepatan, dan kekuatan makan tetap
    ikut sistem makan yang sudah ada; skin tidak menambah apa-apa.
+   SATU pengecualian kecil: Truk Muat Sawit punya efek visual khusus
+   yang HANYA muncul pas NGEDASH (knalpot ngebul + buah sawit
+   beterbangan + garis kecepatan + klakson "TET-TET!") — efek visual
+   saja, bukan keunggulan tempur: tidak mengubah ukuran, kecepatan,
+   atau kekuatan makan siapa pun.
 
    Cara kerja (tanpa mengubah file game lain):
    - Koin: didapat dari event game yang sudah ada (GameEvents 'eat',
@@ -60,7 +65,10 @@ var SKINS = [
     { id: 'crown', name: 'Mahkota Raja Laut', price: 1500, kind: 'tint', color: '#d4af37',
       desc: 'Bukan barang rumah, tapi raja tetap butuh mahkota. Bonus wibawa +0.' },
     { id: 'rainbow', name: 'Pelangi Ajaib', price: 2000, kind: 'tint', color: null,
-      desc: 'Ikan yang warnanya ganti-ganti sendiri. Ilmuwan masih bingung, ikannya juga.' }
+      desc: 'Ikan yang warnanya ganti-ganti sendiri. Ilmuwan masih bingung, ikannya juga.' },
+    { id: 'sawit', name: 'Truk Muat Sawit', price: 2500, kind: 'body', effect: 'sawit',
+      effectDesc: '✨ Efek khusus: pas NGEDASH, knalpot ngebul + buah sawit beterbangan + garis kecepatan + klakson "TET-TET!".',
+      desc: 'Truk yang nyasar ke laut sambil muat sawit. Tandan buahnya jatuh-jatuh, lumayan buat jajan. Klaksonnya bunyi "tet-tet" di bawah air.' }
 ];
 var SKIN_BY_ID = {};
 SKINS.forEach(function (s) { SKIN_BY_ID[s.id] = s; });
@@ -128,6 +136,21 @@ function addCoins(n) {
     refreshCoinDisplays();
     return FishSkins.coins;
 }
+/* ---------------- Mode tes: uang tak terbatas (SEMENTARA) ----------------
+   Fitur tes saja, BUKAN bagian permanen game. Tombol "Uang Tak
+   Terbatas (Tes)" di toko skin memanggil grantTestCoins(): saldo
+   di-top-up sampai 99.999 koin supaya semua skin bisa dicoba tanpa
+   nabung. JELAS terlihat sebagai mode tes (label + gaya tombol
+   sendiri), dan gampang dihapus nanti — lihat UNLIMITED_KOIN.md.
+   Koin tetap lokal per HP (localStorage), tidak disinkronkan di
+   mabar; harga skin dan jalur beli normal tidak diubah. */
+var TEST_COINS = 99999;
+function grantTestCoins() {
+    FishSkins.coins = Math.max(FishSkins.coins, TEST_COINS);
+    saveAll();
+    refreshCoinDisplays();
+    return FishSkins.coins;
+}
 /* Gerbang anti-farming: demo tidak memberi koin. */
 function isDemoRun() {
     try { return typeof demo !== 'undefined' && !!demo; } catch (e) { return false; }
@@ -155,6 +178,10 @@ function equip(id) {
     refreshCoinDisplays();
     return true;
 }
+
+/* ---------------- Efek khusus: Ngedash Ala Truk Sawit ----------------
+   (dihapus: bonus koin "Panen Sawit" tiap makan ikan — bukan efek
+   dash, jadi diganti efek dash sesuai klarifikasi user.) */
 
 /* ---------------- Gambar skin (canvas) ----------------
    Semua fungsi gambar menerima (ctx, sx, sy, r, heading, z, wag):
@@ -521,6 +548,85 @@ var BODY_DRAW = {
         ctx.fillStyle = 'rgba(0,0,0,0.25)';
         ctx.fillRect(-0.95 * r, 0.45 * r, 1.9 * r, 0.15 * r);
         ctx.lineCap = 'butt';
+    },
+    /* Truk Muat Sawit — truk bak terbuka yang nyasar ke laut, baknya
+       penuh tandan buah sawit oranye-merah. Bukan bentuk ikan sama
+       sekali. Depan truk (kab + lampu) menghadap +x = arah berenang. */
+    sawit: function (ctx, r) {
+        /* bak truk: kotak baja biru-abu, dari belakang sampai kabin */
+        rr(ctx, -1.15 * r, -0.55 * r, 1.65 * r, 0.85 * r, 0.1 * r);
+        ctx.fillStyle = '#546e7a'; ctx.fill();
+        ctx.strokeStyle = 'rgba(0,0,0,0.35)';
+        ctx.lineWidth = Math.max(1, 0.04 * r);
+        ctx.stroke();
+        /* panel samping bak: garis vertikal + tulisan SAWIT */
+        ctx.strokeStyle = 'rgba(255,255,255,0.25)';
+        ctx.lineWidth = Math.max(1, 0.03 * r);
+        [-0.75, -0.3, 0.15].forEach(function (x) {
+            ctx.beginPath();
+            ctx.moveTo(x * r, -0.5 * r);
+            ctx.lineTo(x * r, 0.25 * r);
+            ctx.stroke();
+        });
+        ctx.fillStyle = '#ffca28';
+        ctx.font = 'bold ' + (0.2 * r) + 'px sans-serif';
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText('SAWIT', -0.32 * r, 0.02 * r);
+        /* tandan buah sawit: 3 tandan menumpuk di atas bak — gumpalan
+           buah oranye-merah berduri (lingkaran + duri segitiga) */
+        var bunches = [[-0.85, -0.72, 0.34], [-0.3, -0.82, 0.38], [0.2, -0.7, 0.3]];
+        bunches.forEach(function (b, bi) {
+            var bx = b[0] * r, by = b[1] * r, br = b[2] * r;
+            /* duri: segitiga-segitiga kecil di sekeliling tandan */
+            ctx.fillStyle = bi % 2 ? '#bf360c' : '#e65100';
+            for (var s = 0; s < 8; s++) {
+                var a = s * (Math.PI * 2 / 8) + bi;
+                var tx = bx + Math.cos(a) * br, ty = by + Math.sin(a) * br;
+                var ox = bx + Math.cos(a) * br * 1.35, oy = by + Math.sin(a) * br * 1.35;
+                ctx.beginPath();
+                ctx.moveTo(tx - Math.sin(a) * br * 0.25, ty + Math.cos(a) * br * 0.25);
+                ctx.lineTo(ox, oy);
+                ctx.lineTo(tx + Math.sin(a) * br * 0.25, ty - Math.cos(a) * br * 0.25);
+                ctx.closePath(); ctx.fill();
+            }
+            /* buah: gumpalan lingkaran oranye */
+            ctx.fillStyle = '#f57f17';
+            ctx.beginPath(); ctx.arc(bx, by, br, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = '#e65100';
+            [[-0.4, -0.3], [0.35, -0.35], [0, 0.35], [-0.35, 0.3], [0.4, 0.25]].forEach(function (p) {
+                ctx.beginPath(); ctx.arc(bx + p[0] * br, by + p[1] * br, br * 0.32, 0, Math.PI * 2); ctx.fill();
+            });
+            ctx.fillStyle = 'rgba(255,255,255,0.35)';
+            ctx.beginPath(); ctx.arc(bx - br * 0.3, by - br * 0.35, br * 0.25, 0, Math.PI * 2); ctx.fill();
+        });
+        /* kabin truk kuning di depan */
+        rr(ctx, 0.5 * r, -0.5 * r, 0.62 * r, 0.85 * r, 0.12 * r);
+        ctx.fillStyle = '#fdd835'; ctx.fill();
+        ctx.strokeStyle = 'rgba(0,0,0,0.3)';
+        ctx.lineWidth = Math.max(1, 0.04 * r);
+        ctx.stroke();
+        /* kaca depan biru muda + lampu + gril */
+        ctx.fillStyle = '#b3e5fc';
+        ctx.fillRect(0.86 * r, -0.42 * r, 0.2 * r, 0.34 * r);
+        ctx.fillStyle = '#fffde7';
+        ctx.beginPath(); ctx.arc(1.1 * r, -0.05 * r, 0.09 * r, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = 'rgba(0,0,0,0.4)';
+        ctx.lineWidth = Math.max(1, 0.03 * r);
+        ctx.beginPath(); ctx.moveTo(1.08 * r, 0.12 * r); ctx.lineTo(1.08 * r, 0.28 * r); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(0.98 * r, 0.12 * r); ctx.lineTo(0.98 * r, 0.28 * r); ctx.stroke();
+        /* bemper depan */
+        ctx.fillStyle = '#455a64';
+        ctx.fillRect(1.05 * r, 0.18 * r, 0.12 * r, 0.22 * r);
+        /* roda: 3 roda hitam + pelek abu (di bawah bak + kabin) */
+        [-0.85, -0.15, 0.8].forEach(function (x) {
+            ctx.fillStyle = '#212121';
+            ctx.beginPath(); ctx.arc(x * r, 0.42 * r, 0.17 * r, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = '#9e9e9e';
+            ctx.beginPath(); ctx.arc(x * r, 0.42 * r, 0.08 * r, 0, Math.PI * 2); ctx.fill();
+        });
+        /* kilau di atas bak */
+        ctx.fillStyle = 'rgba(255,255,255,0.18)';
+        ctx.fillRect(-1.05 * r, -0.48 * r, 1.45 * r, 0.1 * r);
     }
 };
 
@@ -529,6 +635,75 @@ function drawBodySkin(ctx, id, sx, sy, r, heading, z, wag) {
     if (!fn) return false;
     beginLocal(ctx, sx, sy, r, heading, z, wag);
     try { fn(ctx, r); } catch (e) { /* abaikan */ }
+    ctx.restore();
+    return true;
+}
+
+/* Efek khusus dash Truk Muat Sawit — HANYA saat ngedash (boosting).
+   Digambar di frame lokal yang sama dengan badan (sumbu x = arah
+   berenang), di belakang truk: asap knalpot abu-abu yang mengembang
+   + buah sawit oranye yang beterbangan + garis kecepatan putih di
+   samping + klakson "TET-TET!" di atas kabin yang berkedip. Semua
+   posisi dihitung dari waktu (Date.now()), tanpa state dan tanpa
+   alokasi — ringan, dan mati sendiri begitu dash berhenti.
+   Dipanggil render.js (pemain sendiri, pakai player.boosting) dan
+   multiplayer.js (ikan remote, pakai st.boosting dari state 10 Hz)
+   supaya efeknya kelihatan juga di mabar. Skin lain tidak punya
+   efek dash (return false tanpa menggambar). */
+function drawSkinDash(ctx, id, sx, sy, r, heading, z, wag, boosting) {
+    if (id !== 'sawit' || !boosting) return false;
+    beginLocal(ctx, sx, sy, r, heading, z, wag);
+    try {
+        var t = Date.now() / 240; /* fase animasi */
+        /* garis kecepatan: 3 garis putih di samping truk, panjangnya
+           berdenyut mengikuti fase */
+        ctx.strokeStyle = 'rgba(255,255,255,0.75)';
+        ctx.lineWidth = Math.max(1, 0.045 * r);
+        ctx.lineCap = 'round';
+        [-0.75, 0, 0.75].forEach(function (y, i) {
+            var ph = (t * 0.9 + i * 0.37) % 1;
+            var x0 = (-1.15 - ph * 0.9) * r, x1 = x0 - (0.55 + 0.25 * Math.sin(t + i)) * r;
+            ctx.globalAlpha = 0.75 * (1 - ph);
+            ctx.beginPath();
+            ctx.moveTo(x0, y * r);
+            ctx.lineTo(x1, y * r);
+            ctx.stroke();
+        });
+        ctx.globalAlpha = 1;
+        /* asap knalpot: 3 gumpalan abu-abu dari ujung knalpot
+           (belakang bawah truk), membesar + memudar ke belakang */
+        for (var s = 0; s < 3; s++) {
+            var sp = (t * 0.45 + s / 3) % 1;
+            var px = (-1.2 - sp * 1.1) * r;
+            var py = (0.55 + Math.sin(t * 2 + s * 2.1) * 0.12) * r;
+            var pr = (0.1 + sp * 0.22) * r;
+            ctx.fillStyle = 'rgba(120,120,120,' + (0.55 * (1 - sp)) + ')';
+            ctx.beginPath(); ctx.arc(px, py, pr, 0, Math.PI * 2); ctx.fill();
+        }
+        /* buah sawit beterbangan: 4 buah oranye jatuh dari bak ke
+           belakang, berputar kecil mengikuti fase */
+        for (var f = 0; f < 4; f++) {
+            var fp = (t * 0.6 + f / 4) % 1;
+            var fx = (-1.15 - fp * 1.3) * r;
+            var fy = (-0.6 + fp * 0.9 + Math.sin(t * 3 + f * 1.9) * 0.12) * r;
+            ctx.fillStyle = 'rgba(245,127,23,' + (0.95 - fp * 0.5) + ')';
+            ctx.beginPath(); ctx.arc(fx, fy, 0.1 * r, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = 'rgba(191,54,12,0.9)';
+            ctx.beginPath(); ctx.arc(fx + 0.04 * r, fy + 0.03 * r, 0.045 * r, 0, Math.PI * 2); ctx.fill();
+        }
+        /* klakson visual "TET-TET!" di atas kabin, berkedip */
+        if ((t % 1) < 0.65) {
+            ctx.fillStyle = '#ffca28';
+            ctx.strokeStyle = 'rgba(0,0,0,0.5)';
+            ctx.lineWidth = Math.max(1, 0.03 * r);
+            ctx.font = 'bold ' + (0.26 * r) + 'px sans-serif';
+            ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+            var ty = (-1.05 + Math.sin(t * 4) * 0.06) * r;
+            ctx.strokeText('TET-TET!', 0.75 * r, ty);
+            ctx.fillText('TET-TET!', 0.75 * r, ty);
+        }
+        ctx.lineCap = 'butt';
+    } catch (e) { /* abaikan */ }
     ctx.restore();
     return true;
 }
@@ -692,6 +867,12 @@ function renderShop() {
         ds.className = 'skin-desc';
         ds.textContent = s.desc;
         card.appendChild(ds);
+        if (s.effectDesc) {
+            var ef = document.createElement('div');
+            ef.className = 'skin-effect';
+            ef.textContent = s.effectDesc;
+            card.appendChild(ef);
+        }
         var pr = document.createElement('div');
         pr.className = 'skin-price';
         pr.textContent = s.price === 0 ? 'Gratis' : '🪙 ' + s.price;
@@ -760,11 +941,14 @@ FishSkins.currentSkinId = currentSkinId;
 FishSkins.currentSkin = currentSkin;
 FishSkins.coinsNow = function () { return FishSkins.coins; };
 FishSkins.addCoins = addCoins;
+FishSkins.grantTestCoins = grantTestCoins; /* mode tes sementara — lihat UNLIMITED_KOIN.md */
+FishSkins.TEST_COINS = TEST_COINS;
 FishSkins.awardCoins = awardCoins;
 FishSkins.buy = buy;
 FishSkins.equip = equip;
 FishSkins.skinColor = skinColor;
 FishSkins.drawBodySkin = drawBodySkin;
+FishSkins.drawSkinDash = drawSkinDash;
 FishSkins.drawAccessory = drawAccessory;
 FishSkins.drawPreview = drawPreview;
 FishSkins.openShop = function () { shopShow(true); };
@@ -779,6 +963,12 @@ root.FishSkins = FishSkins;
 if (HAS_DOM) {
     try { bindTap(document.getElementById('skinBtn'), function () { shopShow(true); }); } catch (e) { /* abaikan */ }
     try { bindTap(document.getElementById('skinCloseBtn'), function () { shopShow(false); }); } catch (e) { /* abaikan */ }
+    /* Tombol mode tes: uang tak terbatas (sementara) — lihat UNLIMITED_KOIN.md. */
+    try { bindTap(document.getElementById('testCoinsBtn'), function () {
+        grantTestCoins();
+        shopStatus('🧪 MODE TES: koin jadi 99.999! Silakan coba semua skin.');
+        renderShop();
+    }); } catch (e) { /* abaikan */ }
     try { ensureCoinHud(); } catch (e) { /* abaikan */ }
     try { refreshCoinDisplays(); } catch (e) { /* abaikan */ }
     try { hookGameEvents(); } catch (e) { /* abaikan */ }
