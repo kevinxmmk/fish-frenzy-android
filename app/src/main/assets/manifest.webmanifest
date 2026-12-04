@@ -1,7 +1,7 @@
 {
-  "name": "Fish Frenzy",
-  "short_name": "Fish Frenzy",
-  "description": "Dibuat dari hasil kegabutan Kevin Ganteng 😎 — makan ikan yang lebih kecil, hindari yang lebih besar, dan jadi Raja Laut. Mabar online 1 room 8 orang!",
+  "name": "Kanibal Fish (Makan atau Dimakan)",
+  "short_name": "Kanibal Fish",
+  "description": "Kanibal Fish (Makan atau Dimakan) — Dibuat dari hasil kegabutan Kevin Ganteng 😎 — makan ikan yang lebih kecil, hindari yang lebih besar, dan jadi Raja Laut. Mabar online 1 room 8 orang!",
   "id": "/ivan/fish-frenzy/",
   "start_url": "./",
   "scope": "./",

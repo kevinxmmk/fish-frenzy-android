@@ -6,7 +6,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<title>Fish Frenzy</title>
+<title>Kanibal Fish (Makan atau Dimakan)</title>
 <link rel="icon" type="image/svg+xml" href="icon.svg?v=2">
 <link rel="manifest" href="manifest.webmanifest?v=1">
 <link rel="apple-touch-icon" href="apple-touch-icon.png?v=1">
@@ -17,6 +17,7 @@
 <link rel="stylesheet" href="css/skins.css?v=1">
 <link rel="stylesheet" href="css/layout.css?v=1">
 <link rel="stylesheet" href="css/mystery.css?v=1">
+<link rel="stylesheet" href="css/mati.css?v=1">
 </head>
 <body>
 <canvas id="game"></canvas>
@@ -52,7 +53,7 @@
 
 <div id="overlay">
   <div id="menu">
-    <h1>🐟 Fish Frenzy</h1>
+    <h1>🐟 Kanibal Fish (Makan atau Dimakan)</h1>
     <!-- Tagline Kevin Ganteng (deskripsi APK). -->
     <p class="kg-tagline" style="text-align:center;font-style:italic;opacity:.85;margin:2px 0 0">Dibuat dari hasil kegabutan Kevin Ganteng 😎 — makan atau dimakan!</p>
     <div id="about">
@@ -122,6 +123,7 @@
   </div>
   <div id="gameOver" hidden>
     <h1 id="gameOverTitle"></h1>
+    <p id="gameOverRoast" hidden></p>
     <p id="gameOverText"></p>
     <div class="btnRow">
       <button class="btn default" id="againBtn">Main Lagi</button>
@@ -305,7 +307,7 @@
 <script src="ui/fireworks.js?v=2"></script>
 <script src="ui/overlay.js?v=1"></script>
 <script src="ui/menu.js?v=1"></script>
-<script src="ui/dialogs.js?v=2"></script>
+<script src="ui/dialogs.js?v=3"></script>
 <script src="ui/hud.js?v=1"></script>
 <script src="ui/sounds.js?v=1"></script>
 <script src="core/backsound.js?v=1"></script>

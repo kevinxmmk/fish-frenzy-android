@@ -1,4 +1,4 @@
-# Fish Frenzy — Android Client (WebView + Controller Xbox Virtual)
+# Kanibal Fish (Makan atau Dimakan) — Android Client (WebView + Controller Xbox Virtual)
 
 > 🐟 **Dibuat dari hasil kegabutan Kevin Ganteng! 😎**
 >
@@ -6,7 +6,8 @@
 >
 > 🎮 Mabar online 1 room 8 orang, tiap player punya nama + title. Gabut? Main. Lapar? Makan ikan. 👑
 
-Client Android untuk game **Fish Frenzy** (https://github.com/gray0072/ivan,
+Client Android untuk game **Kanibal Fish (Makan atau Dimakan)**, dibuat dari
+game **Fish Frenzy** (https://github.com/gray0072/ivan,
 folder `fish-frenzy/`, lisensi MIT © 2026 Sergey Ilyin — lihat `LICENSE`).
 Game dibungkus WebView; seluruh file game ada di `app/src/main/assets/` dan
 dimuat lewat WebViewAssetLoader. Dibangun dengan pola yang sama seperti port
