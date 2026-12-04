@@ -60,7 +60,11 @@ const newIds = idsOf(html), oldIds = idsOf(basisHtml);
 const missingIds = [...oldIds].filter((id) => !newIds.has(id));
 const addedIds = [...newIds].filter((id) => !oldIds.has(id));
 check('semua id DOM basis tetap ada (' + oldIds.size + ' id)', missingIds.length === 0, missingIds);
-check('tidak ada id DOM baru', addedIds.length === 0, addedIds);
+/* Gabungan: id baru hanya #mpSignal dari perbaikan room "tidak ditemukan"
+   (indikator sinyal lobby, 2026-12-04). */
+const KNOWN_NEW_IDS = new Set(['mpSignal']);
+const unexpectedIds = addedIds.filter((id) => !KNOWN_NEW_IDS.has(id));
+check('id DOM baru hanya #mpSignal (indikator sinyal)', unexpectedIds.length === 0, unexpectedIds);
 for (const id of ['hud', 'bars', 'pauseBtn', 'stageName', 'sizeText', 'difficultyName',
     'growLabel', 'growBar', 'boostBar', 'depthBar', 'fps']) {
     check('id #' + id + ' tetap ada', html.includes('id="' + id + '"'));
@@ -86,7 +90,11 @@ for (const f of basisJs) {
     const mine = path.join(ASSETS, rel);
     if (!fs.existsSync(mine) || sha(mine) !== sha(f)) changedJs.push(rel);
 }
-check('tidak ada file JS yang berubah vs basis (' + basisJs.length + ' file)', changedJs.length === 0, changedJs);
+/* Gabungan: yang boleh berubah hanya js/multiplayer.js (perbaikan room
+   "tidak ditemukan": reconnect + retry gabung, 2026-12-04). */
+const KNOWN_CHANGED_JS = new Set(['js/multiplayer.js']);
+const unexpectedJs = changedJs.filter((rel) => !KNOWN_CHANGED_JS.has(rel));
+check('file JS yang berubah vs basis hanya js/multiplayer.js (' + basisJs.length + ' file)', unexpectedJs.length === 0, unexpectedJs);
 
 /* 4. Aturan kunci ada: wadah #bars hilang. */
 function hasRule(re) { return re.test(css); }
@@ -107,9 +115,11 @@ check('tidak ada aturan #fps / #growLabel (indikator tetap tampil)', !/#fps/.tes
 const open = (css.match(/\{/g) || []).length, close = (css.match(/\}/g) || []).length;
 check('kurung CSS seimbang (' + open + ' buka / ' + close + ' tutup)', open === close && open > 0);
 
-/* 7. index.html hanya berubah 1 baris (link CSS baru) vs basis. */
-const stripped = html.replace('<link rel="stylesheet" href="css/hud-nocard.css?v=1">\n', '');
-check('index.html hanya tambah 1 baris link hud-nocard.css', stripped === basisHtml);
+/* 7. index.html hanya berubah 2 baris vs basis: link hud-nocard.css +
+   div #mpSignal (indikator sinyal, perbaikan room "tidak ditemukan"). */
+const stripped = html.replace('<link rel="stylesheet" href="css/hud-nocard.css?v=1">\n', '')
+    .replace('  <div class="mp-signal" id="mpSignal">📶 Sinyal: —</div>\n', '');
+check('index.html hanya tambah link hud-nocard.css + div #mpSignal', stripped === basisHtml);
 
 console.log('== ' + PASS + ' lolos, ' + FAIL + ' gagal ==');
 process.exit(FAIL ? 1 : 0);

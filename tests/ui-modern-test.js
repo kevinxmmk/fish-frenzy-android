@@ -55,10 +55,11 @@ const newIds = idsOf(html), oldIds = idsOf(basisHtml);
 const missingIds = [...oldIds].filter((id) => !newIds.has(id));
 const addedIds = [...newIds].filter((id) => !oldIds.has(id));
 check('semua id DOM basis tetap ada (' + oldIds.size + ' id)', missingIds.length === 0, missingIds);
-/* Gabungan: id baru hanya dari voice chat + panel layout/chat (bukan dari ui-modern). */
+/* Gabungan: id baru hanya dari voice chat + panel layout/chat (bukan dari ui-modern),
+   ditambah #mpSignal dari perbaikan room "tidak ditemukan" (indikator sinyal lobby). */
 const KNOWN_NEW_IDS = new Set(['mpMicBtn', 'mpMicLobbyBtn', 'mpMuteAllBtn', 'mpMuteAllBoardBtn',
     'layoutBackdrop', 'layoutCloseXBtn', 'layoutMicSize', 'layoutMicSizeVal',
-    'layoutChatSize', 'layoutChatSizeVal']);
+    'layoutChatSize', 'layoutChatSizeVal', 'mpSignal']);
 const unexpectedIds = addedIds.filter((id) => !KNOWN_NEW_IDS.has(id));
 check('id DOM baru hanya dari voice chat + panel layout/chat', unexpectedIds.length === 0, unexpectedIds);
 

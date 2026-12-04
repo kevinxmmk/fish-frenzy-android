@@ -30,6 +30,15 @@
      opsi PeerJS eksplisit, timeout 12 detik, dan error handler
      membersihkan timer supaya pesan spesifik tidak ditimpa pesan
      timeout. Retry bisa lewat tombol Buat Room / Gabung tanpa reload.
+   - PERBAIKAN 2026-12-04 (room "tidak ditemukan"): dua kelemahan yang
+     bikin room host tidak ketemu padahal host sudah buat room: (1)
+     tidak ada handler 'disconnected' — kalau socket host ke server
+     putus (pindah WiFi/data, sinyal naik-turun, HP sleep), peer host
+     diam-diam tidak terdaftar lagi tapi layar host tetap "Room jadi!";
+     sekarang peer.on('disconnected') otomatis peer.reconnect() dengan
+     id yang sama + indikator sinyal di lobby; (2) yang gabung hanya
+     mencoba connectTo SEKALI — sekarang peer-unavailable di-retry
+     otomatis tiap 2 detik, maks 6 kali, sebelum menyerah.
    - Live chat: pesan teks antar pemain lewat jalur data channel yang
      SAMA (tipe pesan 'chat', broadcast mesh, maks 100 karakter,
      jeda 1 detik anti-spam). Chat hanya ada di mode mabar.
@@ -87,6 +96,8 @@ var GOLD_PREY_SPEED = 45;  /* world unit/detik */
    mepet di sinyal lemah. Kasus offline murni tidak perlu menunggu
    selama ini lagi — startPeer() mengecek navigator.onLine dulu. */
 var SIGNAL_TIMEOUT_MS = 12000;
+var JOIN_RETRY_MS = 2000;    /* jeda antar percobaan gabung ulang ke host */
+var JOIN_RETRY_MAX = 6;      /* maks percobaan connectTo ke host (total ~12 detik) */
 var CHAT_MAX_LEN = 100;    /* maks karakter per pesan chat */
 var CHAT_MIN_MS = 1000;    /* jeda minimal antar pesan (anti-spam) */
 var CHAT_MAX_LOG = 50;     /* pesan yang disimpan di log chat */
@@ -166,6 +177,10 @@ var FishMP = {
     winner: null,
     _peerOpenTimer: null,
     _lastStatus: '',         /* pesan mpStatus terakhir (buat test) */
+    _signalState: 'idle',   /* idle | connecting | ok | down (indikator sinyal lobby) */
+    _lastSignal: '',        /* teks indikator sinyal terakhir (buat test) */
+    _joinTries: 0,          /* percobaan connectTo ke host yang sudah jalan */
+    _joinRetryTimer: null,  /* timer retry gabung otomatis */
     _stateTimer: null,
     _preyTimer: null,
     _rafId: null,
@@ -290,6 +305,27 @@ function mpStatus(text) {
     FishMP._lastStatus = text; /* pesan terakhir, buat test + debugging */
     var el = $('mpStatus');
     if (el) el.textContent = text;
+}
+
+/* ---------------- Indikator sinyal (lobby) ----------------
+   Menunjukkan apakah peer ini sedang terdaftar di server signaling
+   (0.peerjs.com) — supaya host bisa melihat sendiri apakah room-nya
+   benar-benar bisa ditemukan teman atau tidak. Ditulis ke elemen kecil
+   #mpSignal di lobby (bukan ke #mpStatus, supaya pesan status yang
+   sudah ada tidak berubah). Tanpa DOM (harness node) teks terakhir
+   tetap tersimpan di FishMP._lastSignal buat test. */
+function renderSignal() {
+    var txt = FishMP._signalState === 'ok' ? '📶 Sinyal: terhubung'
+        : FishMP._signalState === 'down' ? '📶 Sinyal: putus, menyambung lagi…'
+        : FishMP._signalState === 'connecting' ? '📶 Sinyal: menghubungkan…'
+        : '📶 Sinyal: —';
+    FishMP._lastSignal = txt; /* buat test tanpa DOM */
+    var el = $('mpSignal');
+    if (el) el.textContent = txt;
+}
+function setSignal(state) { FishMP._signalState = state; renderSignal(); }
+function clearJoinRetryTimer() {
+    if (FishMP._joinRetryTimer) { clearTimeout(FishMP._joinRetryTimer); FishMP._joinRetryTimer = null; }
 }
 function mpShow(el, show) {
     if (!el) return;
@@ -473,8 +509,20 @@ function startPeer(code, asHost) {
         mpStatus('❌ HP sedang offline — tidak ada internet. Nyalakan data/Wi-Fi, lalu pencet Buat Room lagi. Atau main sendiri.');
         return;
     }
-    if (FishMP.peer) { try { FishMP.peer.destroy(); } catch (e) { /* abaikan */ } }
+    if (FishMP.peer) {
+        /* FishMP.peer di-null-kan DULU sebelum destroy: destroy()
+           memicu event 'disconnected' secara sinkron (lihat handler di
+           bawah), dan handler itu harus melihat FishMP.peer sudah null
+           supaya TIDAK mencoba reconnect pada peer yang sengaja
+           dihancurkan. Tanpa urutan ini, Buat/Gabung Room ulang bisa
+           membangunkan peer lama yang sudah mati. */
+        var _oldPeer = FishMP.peer;
+        FishMP.peer = null;
+        try { _oldPeer.destroy(); } catch (e) { /* abaikan */ }
+    }
     clearPeerOpenTimer();
+    clearJoinRetryTimer();
+    FishMP._joinTries = 0;
     FishMP.roomCode = code;
     FishMP.isHost = asHost;
     FishMP.hostId = hostIdFor(code);
@@ -494,6 +542,7 @@ function startPeer(code, asHost) {
        di sini supaya API room tetap benar kalau dipanggil langsung. */
     FishMP.active = true;
     FishMP.state = 'lobby';
+    setSignal('connecting');
     mpStatus(asHost ? 'Membuat room ' + code + '…' : 'Mencari room ' + code + '…');
     var PC = peerClass();
     /* Opsi signaling ditulis eksplisit (bukan mengandalkan default
@@ -519,8 +568,11 @@ function startPeer(code, asHost) {
     var opened = false;
     FishMP._peerOpenTimer = setTimeout(function () {
         if (!opened && FishMP.peer === peer) {
-            try { peer.destroy(); } catch (e) { /* abaikan */ }
+            /* Null dulu sebelum destroy (alasan sama seperti di
+               startPeer): destroy() memicu 'disconnected' sinkron. */
             FishMP.peer = null;
+            try { peer.destroy(); } catch (e) { /* abaikan */ }
+            setSignal('idle');
             /* Pesan dibedakan: offline (cek cepat) vs server diam.
                Keduanya bisa dicoba ulang TANPA reload — tombol Buat
                Room / Gabung di lobby masih aktif. */
@@ -533,16 +585,42 @@ function startPeer(code, asHost) {
         if (FishMP.peer !== peer) return; /* peer sudah diganti/dihancurkan */
         opened = true;
         clearPeerOpenTimer();
+        setSignal('ok');
         if (asHost) {
+            /* Cabang ini jalan juga saat RECONNECT (socket sempat putus
+               lalu 'open' lagi): kode room + info room ditampilkan ulang
+               dan status kembali "Room jadi!" — room tidak hilang. */
             mpStatus('Room ' + code + ' jadi! Kasih kode ini ke temanmu, lalu pencet Mulai Game.');
             mpShow($('mpRoomInfo'), true);
             var codeEl = $('mpRoomCodeText');
             if (codeEl) codeEl.textContent = code;
             renderSlots();
         } else {
+            /* Percobaan pertama connectTo ke host. Kalau 'open' ini
+               adalah reconnect, hitungan retry dimulai dari awal lagi. */
+            FishMP._joinTries = 1;
             mpStatus('Ketemu sinyal… menghubungi host room ' + code + '…');
             connectTo(FishMP.hostId, true);
         }
+    });
+    peer.on('disconnected', function () {
+        /* Socket ke server signaling putus (pindah WiFi/data, sinyal
+           naik-turun, HP sleep sebentar). SEBELUM perbaikan ini tidak
+           ada handler di sini: peer host diam-diam tidak terdaftar lagi
+           di server, tapi di layar host tetap tertulis "Room jadi!" dan
+           yang gabung dapat 'peer-unavailable' ("Room tidak ditemukan").
+           Perbaikan: reconnect() OTOMATIS dengan peer yang SAMA —
+           PeerJS menyimpan id di _lastServerId, jadi id host tidak
+           berubah dan room tidak hilang. Saat 'open' lagi, cabang host
+           di atas menampilkan ulang "Room jadi!".
+           Guard: kalau FishMP.peer sudah bukan peer ini (peer diganti /
+           dihancurkan, mis. leaveRoom / Buat Room ulang — destroy()
+           memicu 'disconnected' sinkron), JANGAN reconnect. */
+        if (FishMP.peer !== peer) return; /* peer usang / sudah dihancurkan */
+        if (peer.destroyed) return; /* sudah dihancurkan */
+        setSignal('down');
+        mpStatus('📶 Sinyal putus, menyambung lagi…');
+        try { peer.reconnect(); } catch (e) { /* peer sudah dihancurkan / belum putus */ }
     });
     peer.on('connection', function (conn) { wireConn(conn, false); });
     peer.on('call', onIncomingCall); /* voice chat: panggilan suara masuk */
@@ -564,9 +642,32 @@ function startPeer(code, asHost) {
         var fatalSignal = (type === 'network' || type === 'server-error' ||
             type === 'socket-error' || type === 'socket-closed' ||
             type === 'unavailable-id');
-        if (fatalSignal) { try { peer.destroy(); } catch (e) { /* abaikan */ } FishMP.peer = null; }
+        /* Null dulu sebelum destroy (alasan sama seperti di startPeer):
+           destroy() memicu 'disconnected' sinkron. */
+        if (fatalSignal) { FishMP.peer = null; try { peer.destroy(); } catch (e) { /* abaikan */ } setSignal('idle'); }
         if (type === 'unavailable-id') mpStatus('❌ Kode room sudah dipakai orang lain. Buat room dengan kode lain, atau gabung ke room itu.');
-        else if (type === 'peer-unavailable') mpStatus('❌ Room tidak ditemukan — cek lagi kodenya, pastikan host sudah buat room. Pencet Gabung lagi untuk coba lagi.');
+        else if (type === 'peer-unavailable') {
+            /* Joiner: host belum ketemu di server. Jangan langsung
+               menyerah — registrasi host bisa telat sesaat, atau socket
+               host sempat putus dan sedang reconnect. Coba connectTo
+               lagi otomatis tiap JOIN_RETRY_MS, maks JOIN_RETRY_MAX
+               percobaan, baru tampilkan "Room tidak ditemukan". Peer
+               TIDAK dihancurkan di sini (bukan fatalSignal) supaya
+               retry bisa memakai peer yang sama. */
+            if (!FishMP.isHost && FishMP.peer === peer && FishMP._joinTries < JOIN_RETRY_MAX) {
+                FishMP._joinTries++;
+                mpStatus('🔄 Room belum ketemu — mencoba lagi… (percobaan ke-' + FishMP._joinTries + ' dari ' + JOIN_RETRY_MAX + ')');
+                clearJoinRetryTimer();
+                FishMP._joinRetryTimer = setTimeout(function () {
+                    FishMP._joinRetryTimer = null; /* timer sudah jalan — jangan dikira masih menunggu */
+                    if (FishMP.peer !== peer) return; /* peer sudah diganti/dihancurkan */
+                    if (FishMP.conns[FishMP.hostId] && FishMP.conns[FishMP.hostId].open) return; /* sudah terhubung */
+                    connectTo(FishMP.hostId, true);
+                }, JOIN_RETRY_MS);
+            } else {
+                mpStatus('❌ Room tidak ditemukan — cek lagi kodenya, pastikan host sudah buat room. Pencet Gabung lagi untuk coba lagi.');
+            }
+        }
         else if (type === 'network' || type === 'server-error' || type === 'socket-error' || type === 'socket-closed')
             mpStatus(isOffline()
                 ? '❌ HP sedang offline — tidak ada internet. Nyalakan data/Wi-Fi, lalu pencet Buat Room lagi. Atau main sendiri.'
@@ -576,7 +677,16 @@ function startPeer(code, asHost) {
 }
 
 function connectTo(peerId, isHostConn) {
-    if (!FishMP.peer || FishMP.conns[peerId]) return;
+    if (!FishMP.peer) return;
+    var ex = FishMP.conns[peerId];
+    if (ex) {
+        if (ex.open) return; /* sudah terhubung */
+        /* Koneksi mati (socket sempat putus saat reconnect) — buang
+           entri usangnya supaya percobaan sambung ulang di bawah jalan.
+           Sebelumnya fungsi ini langsung return kalau entri ada, jadi
+           setelah reconnect joiner tidak pernah tersambung lagi ke host. */
+        delete FishMP.conns[peerId];
+    }
     var conn = FishMP.peer.connect(peerId, {
         reliable: true,
         metadata: { name: FishMP.me.name, title: FishMP.me.title }
@@ -598,6 +708,9 @@ function wireConn(conn, outgoing) {
             try { existing.close(); } catch (e) {}
         }
         FishMP.conns[pid] = conn;
+        /* Tersambung ke host = gabung berhasil: hentikan retry gabung
+           otomatis (kalau masih ada timer yang menunggu giliran). */
+        if (pid === FishMP.hostId) clearJoinRetryTimer();
         if (outgoing && pid === FishMP.hostId) {
             sendTo(conn, { t: 'join', id: FishMP.myId, name: FishMP.me.name, title: FishMP.me.title, skin: mpSkin() });
         } else if (!outgoing) {
@@ -1901,8 +2014,14 @@ function leaveRoom() {
     try { broadcast({ t: 'bye', id: FishMP.myId }); } catch (e) { /* abaikan */ }
     stopMic(); /* voice chat: mic mati + semua track di-stop + panggilan ditutup */
     stopMpLoops();
-    if (FishMP.peer) { try { FishMP.peer.destroy(); } catch (e) { /* abaikan */ } }
+    /* Null dulu sebelum destroy: destroy() memicu event 'disconnected'
+       secara sinkron, dan handler itu harus melihat FishMP.peer sudah
+       null supaya TIDAK mencoba reconnect saat pemain memang keluar. */
+    var _leavePeer = FishMP.peer;
     FishMP.peer = null;
+    if (_leavePeer) { try { _leavePeer.destroy(); } catch (e) { /* abaikan */ } }
+    clearJoinRetryTimer();
+    setSignal('idle');
     FishMP.chat = [];
     FishMP._chatUnread = 0;
     FishMP._chatOpen = false;
@@ -1986,6 +2105,9 @@ FishMP.MAX_PLAYERS = MAX_PLAYERS;
 FishMP.WIN_STAGE = WIN_STAGE;
 /* Hook test saja: ubah timeout signaling (default 8000 ms). */
 FishMP._setSignalTimeoutMs = function (ms) { SIGNAL_TIMEOUT_MS = ms; };
+/* Hook test saja: ubah jeda + maks percobaan retry gabung (default 2000 ms / 6x). */
+FishMP._setJoinRetryMs = function (ms) { JOIN_RETRY_MS = ms; };
+FishMP._setJoinRetryMax = function (n) { JOIN_RETRY_MAX = n; };
 
 /* ---------------- Init (browser saja) ---------------- */
 if (HAS_DOM) {
