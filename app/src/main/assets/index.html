@@ -18,6 +18,8 @@
 <link rel="stylesheet" href="css/layout.css?v=1">
 <link rel="stylesheet" href="css/mystery.css?v=1">
 <link rel="stylesheet" href="css/mati.css?v=1">
+<link rel="stylesheet" href="css/voice.css?v=1">
+<link rel="stylesheet" href="css/ui-modern.css?v=1">
 </head>
 <body>
 <canvas id="game"></canvas>
@@ -201,12 +203,20 @@
   <div class="mp-row">
     <button class="mp-btn mp-chat-toggle" id="mpChatLobbyBtn" type="button">💬 Buka Chat <span class="mp-chat-badge" hidden>0</span></button>
   </div>
+  <div class="mp-row">
+    <button class="mp-btn" id="mpMicLobbyBtn" type="button">🎙️ Mic: Mati</button>
+    <button class="mp-btn" id="mpMuteAllBtn" type="button">🔇 Bisukan Semua</button>
+  </div>
+  <p class="mp-note">🎙️ Voice chat: mic default MATI — nyalakan sendiri lewat tombol mic. Tombol mic saat main bisa dipindah + diubah ukurannya lewat "🎛 Atur Layout" di menu / jeda.</p>
   <div class="mp-status" id="mpStatus"></div>
   <p class="mp-note">Yang pertama mencapai Raja Laut menang. Rebutan Ikan Emas (★, warna emas) diputuskan host — yang duluan sampai yang dapat. Jeda (⏸ / Esc / tombol B) hanya menjeda game kamu sendiri, teman tetap main. Keluar / reload = keluar room.</p>
 </div>
 
 <!-- Papan skor live selama mabar. -->
-<div id="mpBoard" hidden><div id="mpBoardList"></div><button class="mp-btn mp-btn-small mp-chat-toggle" id="mpChatBoardBtn" type="button">💬 Chat <span class="mp-chat-badge" hidden>0</span></button> <button class="mp-btn mp-btn-small mp-minimap-toggle" id="mpMinimapBtn" type="button">🗺️ Minimap: Nyala</button></div>
+<div id="mpBoard" hidden><div id="mpBoardList"></div><button class="mp-btn mp-btn-small mp-chat-toggle" id="mpChatBoardBtn" type="button">💬 Chat <span class="mp-chat-badge" hidden>0</span></button> <button class="mp-btn mp-btn-small mp-minimap-toggle" id="mpMinimapBtn" type="button">🗺️ Minimap: Nyala</button> <button class="mp-btn mp-btn-small" id="mpMuteAllBoardBtn" type="button">🔇 Bisukan Semua</button></div>
+
+<!-- Tombol mic mengambang saat main mabar (bisa dipindah + diubah ukuran lewat "Atur Layout"). -->
+<button id="mpMicBtn" class="mp-mic-btn mp-mic-off" type="button" hidden aria-label="Nyalakan/mematikan mic" title="Mic mati — ketuk untuk menyalakan">🔇</button>
 
 <!-- Minimap mabar (pojok kanan atas, kecil). -->
 <div id="mpMinimapWrap" hidden>
@@ -237,10 +247,16 @@
   <p class="mp-note">Cara dapat koin: makan plankton +1, makan ikan +5, bintang laut +10, ubur-ubur +5, camar +15, Ikan Emas (mabar) +25, naik tahap +50 × tahap, tamat +10 × tahap.</p>
 </div>
 
+<!-- Backdrop editor layout: ketuk di luar panel untuk menutup editor.
+     (Panel sebelumnya susah ditutup karena tombol Tutup-nya ada di bawah
+     dan ketutup saat panel di-scroll di layar landscape.) -->
+<div id="layoutBackdrop" hidden></div>
+
 <!-- Editor custom layout (posisi + ukuran kontrol). -->
 <div id="layoutEditor" hidden>
+  <button class="layout-x" id="layoutCloseXBtn" type="button" aria-label="Tutup editor layout">✕</button>
   <h1 class="mp-h">🎛 Atur Layout</h1>
-  <p class="mp-sub">Seret gagang ✥ di analog / tombol untuk memindah. Ukuran lewat slider di bawah.</p>
+  <p class="mp-sub">Seret gagang ✥ di analog / tombol / mic / panel chat untuk memindah. Ukuran lewat slider di bawah.</p>
   <div class="layout-row">
     <label for="layoutStickSize">Analog:</label>
     <input type="range" id="layoutStickSize" min="70" max="150" value="100" aria-label="Ukuran analog">
@@ -251,11 +267,21 @@
     <input type="range" id="layoutBtnsSize" min="70" max="150" value="100" aria-label="Ukuran tombol">
     <span id="layoutBtnsSizeVal">100%</span>
   </div>
-  <p class="layout-note">Posisi tidak bisa menutupi strip atas layar (HUD, bar, tombol jeda) dan tidak bisa keluar layar. Layout tersimpan otomatis di HP ini.</p>
+  <div class="layout-row">
+    <label for="layoutMicSize">Mic 🎙️:</label>
+    <input type="range" id="layoutMicSize" min="70" max="150" value="100" aria-label="Ukuran tombol mic">
+    <span id="layoutMicSizeVal">100%</span>
+  </div>
+  <div class="layout-row">
+    <label for="layoutChatSize">Chat:</label>
+    <input type="range" id="layoutChatSize" min="70" max="150" value="100" aria-label="Ukuran panel chat">
+    <span id="layoutChatSizeVal">100%</span>
+  </div>
+  <p class="layout-note">Posisi tidak bisa menutupi strip atas layar (HUD, bar, tombol jeda) dan tidak bisa keluar layar. Layout tersimpan otomatis di HP ini. Tombol mic hanya muncul saat mode edit kalau sedang mabar (atau di menu, untuk diatur lebih dulu). Tutup panel dengan tombol ✕ di atas, tombol Tutup di bawah, atau ketuk di luar panel — buka lagi kapan saja lewat tombol 🎛 Atur Layout di menu/jeda.</p>
   <div class="mp-status" id="layoutStatus"></div>
-  <div class="mp-row">
-    <button class="mp-btn" id="layoutSaveBtn" type="button">💾 Simpan</button>
-    <button class="mp-btn" id="layoutResetBtn" type="button">↺ Reset</button>
+  <div class="mp-row layout-actions">
+    <button class="mp-btn" id="layoutSaveBtn" type="button">💾 SAVE</button>
+    <button class="mp-btn" id="layoutResetBtn" type="button">🗑 DELETE</button>
     <button class="mp-btn" id="layoutCloseBtn" type="button">Tutup</button>
   </div>
 </div>

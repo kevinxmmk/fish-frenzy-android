@@ -143,5 +143,49 @@ check('mystery.js: ada RPG + granat + bom + jaring',
 check('mystery.js: pemain tidak kena ledakan sendiri (cek owner)',
     mysterySrc.includes('ownBlast'));
 
+/* 11. Voice chat / mic (2026-12-04): suara P2P lewat PeerJS yang sama.
+ * Mic default mati, tombol mic mengambang bisa dikustomisasi lewat
+ * "Atur Layout" (klaster 'mic'), izin RECORD_AUDIO di manifest +
+ * onPermissionRequest di MainActivity. */
+const VOICE_CSS = path.join(ASSETS, 'css', 'voice.css');
+const LAYOUT_JS = path.join(ASSETS, 'js', 'layout.js');
+const MANIFEST = path.join(WS, 'app', 'src', 'main', 'AndroidManifest.xml');
+const MAIN_ACTIVITY = path.join(WS, 'app', 'src', 'main', 'java', 'com', 'fishfrenzy', 'game', 'MainActivity.java');
+const voiceCss = fs.readFileSync(VOICE_CSS, 'utf8');
+const layoutSrc = fs.readFileSync(LAYOUT_JS, 'utf8');
+const manifestSrc = fs.readFileSync(MANIFEST, 'utf8');
+const mainActivitySrc = fs.readFileSync(MAIN_ACTIVITY, 'utf8');
+for (const f of [LAYOUT_JS, path.join(__dirname, 'voice-chat-test.js'), path.join(__dirname, 'dom-voice.js')]) {
+    try {
+        execFileSync('node', ['--check', f], { stdio: 'pipe' });
+        check('node --check ' + path.basename(f), true);
+    } catch (e) {
+        check('node --check ' + path.basename(f), false, String(e.stderr || e.message).slice(0, 200));
+    }
+}
+['mpMicBtn', 'mpMicLobbyBtn', 'mpMuteAllBtn', 'mpMuteAllBoardBtn', 'layoutMicSize'].forEach((id) => {
+    check('markup #' + id + ' ada', html.includes('id="' + id + '"'));
+});
+check('css/voice.css dimuat di index.html', html.includes('css/voice.css'));
+check('multiplayer.js: mic default mati (micOn: false)', mpSrc.includes('micOn: false'));
+check('multiplayer.js: panggilan suara masuk dijawab (peer.on call)',
+    mpSrc.includes("peer.on('call'") && mpSrc.includes('onIncomingCall'));
+check('multiplayer.js: mic nyala menelepon semua peer (peer.call)',
+    mpSrc.includes('peer.call(') && mpSrc.includes('callPeerVoice'));
+check('multiplayer.js: mic diminta lewat getUserMedia (audio saja)',
+    mpSrc.includes('getUserMedia') && mpSrc.includes('video: false'));
+check('multiplayer.js: keluar room mematikan mic (stopMic di leaveRoom)',
+    /function leaveRoom\(\)[\s\S]*?stopMic\(\);/.test(mpSrc));
+check('layout.js: klaster mic bisa dipindah + diubah ukuran',
+    layoutSrc.includes('mic: 56') && layoutSrc.includes("getElementById('mpMicBtn')") &&
+    layoutSrc.includes("'stick', 'buttons', 'mic'"));
+check('voice.css: tombol mic mengambang bulat + status nyala/mati',
+    voiceCss.includes('#mpMicBtn') && voiceCss.includes('.mp-mic-on') && voiceCss.includes('.mp-mic-off'));
+check('manifest: izin RECORD_AUDIO + MODIFY_AUDIO_SETTINGS',
+    manifestSrc.includes('android.permission.RECORD_AUDIO') && manifestSrc.includes('android.permission.MODIFY_AUDIO_SETTINGS'));
+check('MainActivity: onPermissionRequest grant audio capture + minta izin runtime',
+    mainActivitySrc.includes('onPermissionRequest') && mainActivitySrc.includes('RESOURCE_AUDIO_CAPTURE') &&
+    mainActivitySrc.includes('requestPermissions'));
+
 console.log('\n== Hasil: ' + PASS + ' PASS, ' + FAIL + ' FAIL ==');
 process.exit(FAIL ? 1 : 0);

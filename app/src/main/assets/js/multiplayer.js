@@ -33,6 +33,14 @@
    - Live chat: pesan teks antar pemain lewat jalur data channel yang
      SAMA (tipe pesan 'chat', broadcast mesh, maks 100 karakter,
      jeda 1 detik anti-spam). Chat hanya ada di mode mabar.
+   - Voice chat (mic): suara antar pemain lewat WebRTC yang SAMA
+     (PeerJS mesh) — yang menyalakan mic menelepon semua peer di room
+     dengan MediaStream mic-nya (peer.call, codec Opus, audio saja,
+     tanpa video). Default MATI, hanya nyala lewat tombol mic; keluar
+     room = mic mati + semua track di-stop. Butuh izin RECORD_AUDIO
+     (AndroidManifest + onPermissionRequest di MainActivity).
+     Tombol mic mengambang saat main BISA dipindah + diubah ukurannya
+     lewat "Atur Layout" (klaster 'mic' di js/layout.js).
    - Mystery Box (sim/mystery.js): host jadi wasit box (seperti Ikan
      Emas) — host spawn box + siarkan daftarnya ('mbox'), klaim ambil
      box diputuskan host ('mbox-take' → 'mbox-gone' / 'mbox-deny',
@@ -171,7 +179,16 @@ var FishMP = {
     _chatFocused: false,    /* input chat sedang fokus (keyboard HP terbuka) */
     minimapOn: true,        /* minimap mabar tampil (bisa di on/off) */
     mboxDirty: false,       /* host: daftar Mystery Box berubah, harus disiarkan */
-    _mboxLastSent: 0        /* Date.now() snapshot box terakhir */
+    _mboxLastSent: 0,       /* Date.now() snapshot box terakhir */
+    micOn: false,           /* mic voice chat nyala (default MATI) */
+    micMutedAll: false,     /* bisukan suara semua teman (mic sendiri tetap jalan) */
+    speakingSelf: false,    /* aku sedang bicara (dari level mic sendiri) */
+    _micStream: null,       /* MediaStream mic sendiri (null kalau mati) */
+    _micCalls: {},          /* peerId -> MediaConnection suara (keluar/masuk) */
+    _remoteAudio: {},       /* peerId -> {stream, audio, analyser, muted, call} */
+    _micAnalyser: null,     /* AnalyserNode mic sendiri (indikator bicara) */
+    _audioCtx: null,        /* AudioContext bersama untuk analisa level suara */
+    _voiceLevelTimer: null  /* interval 250 ms pengukur level bicara */
 };
 root.FishMP = FishMP;
 
@@ -316,10 +333,10 @@ function fillTitleSelect() {
 function renderSlots() {
     var box = $('mpSlots');
     if (!box) return;
-    var all = [{ id: FishMP.myId, name: FishMP.me.name, title: FishMP.me.title, slot: FishMP.me.slot, skin: FishMP.me.skin, self: true }];
+    var all = [{ id: FishMP.myId, name: FishMP.me.name, title: FishMP.me.title, slot: FishMP.me.slot, skin: FishMP.me.skin, self: true, speaking: FishMP.speakingSelf }];
     Object.keys(FishMP.peers).forEach(function (id) {
         var p = FishMP.peers[id];
-        all.push({ id: id, name: p.name, title: p.title, slot: p.slot, skin: p.skin });
+        all.push({ id: id, name: p.name, title: p.title, slot: p.slot, skin: p.skin, speaking: !!p.speaking });
     });
     all.sort(function (a, b) { return a.slot - b.slot; });
     var html = '';
@@ -329,7 +346,7 @@ function renderSlots() {
         if (found) {
             html += '<div class="mp-slot mp-slot-full">' +
                 '<span class="mp-slot-num">' + (s + 1) + '</span>' +
-                '<span class="mp-slot-name">' + escapeHtml(found.name) + (found.self ? ' (kamu)' : '') + (s === 0 ? ' 👑' : '') + '</span>' +
+                '<span class="mp-slot-name">' + escapeHtml(found.name) + (found.self ? ' (kamu)' : '') + (found.speaking ? ' 🎙️' : '') + (s === 0 ? ' 👑' : '') + '</span>' +
                 '<span class="mp-slot-title">' + escapeHtml(found.title) + '</span>' +
                 (mpSkinName(found.skin) ? '<span class="mp-slot-skin">🎨 ' + escapeHtml(mpSkinName(found.skin)) + '</span>' : '') + '</div>';
         } else {
@@ -352,7 +369,7 @@ function renderBoard() {
     list.innerHTML = rows.map(function (r, i) {
         return '<div class="mp-board-row">' + (i + 1) + '. ' + escapeHtml(r.name) +
             ' <span class="mp-board-title">' + escapeHtml(r.title) + '</span> — ' + escapeHtml(r.sizeText) +
-            ' · ' + escapeHtml(r.stageName) + (r.skinName ? ' · 🎨 ' + escapeHtml(r.skinName) : '') + (r.alive ? '' : ' 💀') + (r.paused ? ' ⏸' : '') +
+            ' · ' + escapeHtml(r.stageName) + (r.skinName ? ' · 🎨 ' + escapeHtml(r.skinName) : '') + (r.alive ? '' : ' 💀') + (r.paused ? ' ⏸' : '') + (r.speaking ? ' 🎙️' : '') +
             (r.self ? ' (kamu)' : '') + '</div>';
     }).join('');
     mpShow($('mpBoard'), FishMP.state === 'playing');
@@ -364,14 +381,16 @@ function buildBoard() {
     rows.push({ name: FishMP.me.name, title: FishMP.me.title, skinName: mpSkinName(FishMP.me.skin),
         r: mine ? mine.r : 15, sizeText: mine ? FishMP.game.sizeText(mine.r) : '—',
         stageName: mine ? FishMP.game.stageName(mine.r) : '',
-        alive: mine ? mine.alive : true, paused: mine ? mine.paused : false, self: true });
+        alive: mine ? mine.alive : true, paused: mine ? mine.paused : false, self: true,
+        speaking: FishMP.speakingSelf });
     Object.keys(FishMP.peers).forEach(function (id) {
         var p = FishMP.peers[id];
         var st = p.lastState;
         rows.push({ name: p.name, title: p.title, skinName: mpSkinName(st && st.skin ? st.skin : p.skin), r: st ? st.r : 15,
             sizeText: st ? FishMP.game.sizeText(st.r) : '—',
             stageName: st ? FishMP.game.stageName(st.r) : '',
-            alive: st ? st.alive : true, paused: st ? !!st.paused : false });
+            alive: st ? st.alive : true, paused: st ? !!st.paused : false,
+            speaking: !!p.speaking });
     });
     rows.sort(function (a, b) { return b.r - a.r; });
     return rows;
@@ -465,6 +484,12 @@ function startPeer(code, asHost) {
     FishMP.peers = {};
     FishMP.conns = {};
     FishMP.prey = {};
+    /* Voice chat: panggilan suara + audio masuk milik room sebelumnya
+       tidak berlaku lagi (peer id baru). Tutup semuanya — stream mic
+       sendiri tetap hidup kalau mic sedang nyala; panggilan baru
+       dibuat saat koneksi data ke peer baru kebuka (wireConn). */
+    closeAllVoiceCalls();
+    closeAllRemoteAudio();
     /* Di browser openLobby() sudah menyetel ini lebih dulu; disetel juga
        di sini supaya API room tetap benar kalau dipanggil langsung. */
     FishMP.active = true;
@@ -520,6 +545,7 @@ function startPeer(code, asHost) {
         }
     });
     peer.on('connection', function (conn) { wireConn(conn, false); });
+    peer.on('call', onIncomingCall); /* voice chat: panggilan suara masuk */
     peer.on('error', function (err) {
         /* BUG (pesan error ketimpa): handler ini sebelumnya TIDAK
            membersihkan _peerOpenTimer. Kalau PeerJS error sebelum
@@ -577,6 +603,9 @@ function wireConn(conn, outgoing) {
         } else if (!outgoing) {
             sendTo(conn, { t: 'hello', id: FishMP.myId, name: FishMP.me.name, title: FishMP.me.title, slot: FishMP.me.slot, skin: mpSkin() });
         }
+        /* Voice chat: peer baru terhubung saat mic nyala → telepon
+           suara juga (kalau mic mati, tidak ada yang dilakukan). */
+        if (FishMP.micOn && FishMP._micStream) callPeerVoice(pid);
     });
     conn.on('data', function (msg) { handleMessage(conn.peer, msg); });
     conn.on('close', function () { handlePeerGone(conn.peer); });
@@ -716,6 +745,7 @@ function onHello(fromId, msg) {
 function handlePeerGone(id) {
     if (!id || id === FishMP.myId) return;
     var wasHost = (id === FishMP.hostId);
+    closeVoiceForPeer(id); /* voice chat: tutup panggilan + suara peer ini */
     if (FishMP.conns[id]) { try { FishMP.conns[id].close(); } catch (e) {} delete FishMP.conns[id]; }
     if (FishMP.peers[id]) delete FishMP.peers[id];
     renderSlots();
@@ -868,6 +898,312 @@ function onChat(fromId, msg) {
         title: String(msg.title || 'Pemula').slice(0, 20),
         slot: (typeof msg.slot === 'number' ? msg.slot : 0),
         text: text, ts: (typeof msg.ts === 'number' ? msg.ts : Date.now()), self: false });
+}
+
+/* ---------------- Voice chat / mic (mabar saja) ----------------
+   Suara antar pemain lewat WebRTC yang SUDAH ADA (PeerJS mesh yang
+   sama dengan data channel): pemain yang menyalakan mic menelepon
+   semua peer di room dengan MediaStream mic-nya (peer.call, codec
+   Opus — audio saja, tanpa video, ringan). Tidak ada server baru:
+   signaling tetap PeerJS cloud, medianya langsung HP-ke-HP (P2P).
+   - Default MATI: mic hanya nyala kalau pemain menekan tombol mic.
+     Tidak ada mic yang nyala diam-diam: tombol mic menunjukkan
+     statusnya (🎙️ nyala / 🔇 mati) dan ada indikator siapa yang
+     sedang bicara (🎙️ di papan skor + slot lobby).
+   - Tombol mic mengambang saat main bisa dipindah + diubah ukurannya
+     lewat "Atur Layout" (klaster 'mic' di js/layout.js) — posisinya
+     tidak paten.
+   - Keluar room / reload = mic mati + semua track di-stop + semua
+     panggilan ditutup (stopMic, dipanggil leaveRoom).
+   - Tanpa mic / izin ditolak / getUserMedia gagal: mic tetap mati,
+     game + chat teks jalan normal seperti biasa.
+   - Suara teman bisa dibisukan semua (tombol 🔇 Bisukan Semua) —
+     mic sendiri tetap jalan, yang dibisukan hanya suara masuk.
+   - Satu panggilan suara per pasangan (dedup seperti data channel):
+     kalau dua arah kebuka bersamaan, yang dipertahankan hanya
+     panggilan dari yang id-nya lebih kecil.
+   - Indikator bicara: AnalyserNode mengukur level suara tiap 250 ms
+     (lokal + tiap stream masuk); di atas ambang = sedang bicara.
+     Tanpa AudioContext (harness node), indikator dilewati diam-diam. */
+var VOICE_LEVEL_MS = 250;    /* interval ukur level bicara */
+var VOICE_LEVEL_MIN = 0.02;  /* RMS di atas ini = sedang bicara */
+
+function voiceSupported() {
+    try {
+        return typeof navigator !== 'undefined' && !!navigator.mediaDevices &&
+            typeof navigator.mediaDevices.getUserMedia === 'function';
+    } catch (e) { return false; }
+}
+
+/* AnalyserNode untuk satu stream (lokal / remote). Null kalau
+   AudioContext tidak tersedia (harness node / browser lama). */
+function voiceAnalyserFor(stream) {
+    try {
+        var AC = null;
+        if (typeof AudioContext !== 'undefined') AC = AudioContext;
+        else if (typeof webkitAudioContext !== 'undefined') AC = webkitAudioContext;
+        if (!AC) return null;
+        if (!FishMP._audioCtx) FishMP._audioCtx = new AC();
+        if (FishMP._audioCtx.state === 'suspended' && typeof FishMP._audioCtx.resume === 'function') {
+            try { FishMP._audioCtx.resume(); } catch (e) { /* abaikan */ }
+        }
+        var src = FishMP._audioCtx.createMediaStreamSource(stream);
+        var an = FishMP._audioCtx.createAnalyser();
+        an.fftSize = 512;
+        src.connect(an);
+        return an;
+    } catch (e) { return null; }
+}
+function analyserLevel(an) {
+    try {
+        var buf = new Uint8Array(an.fftSize);
+        an.getByteTimeDomainData(buf);
+        var sum = 0;
+        for (var i = 0; i < buf.length; i++) { var d = buf[i] - 128; sum += d * d; }
+        return Math.sqrt(sum / buf.length) / 128;
+    } catch (e) { return 0; }
+}
+
+function voiceLevelTick() {
+    var changed = false;
+    var selfSpeaking = FishMP._micAnalyser ? analyserLevel(FishMP._micAnalyser) > VOICE_LEVEL_MIN : false;
+    if (selfSpeaking !== FishMP.speakingSelf) { FishMP.speakingSelf = selfSpeaking; changed = true; }
+    Object.keys(FishMP._remoteAudio).forEach(function (id) {
+        var rec = FishMP._remoteAudio[id];
+        var sp = rec.analyser ? analyserLevel(rec.analyser) > VOICE_LEVEL_MIN : false;
+        var peer = FishMP.peers[id];
+        if (peer && peer.speaking !== sp) { peer.speaking = sp; changed = true; }
+    });
+    if (changed) { renderBoard(); renderSlots(); updateMicUI(); }
+    /* Berhenti sendiri kalau sudah tidak ada analyser sama sekali
+       (mic mati + tidak ada suara masuk). */
+    if (!FishMP._micAnalyser && Object.keys(FishMP._remoteAudio).length === 0) voiceStopLevelTimer();
+}
+function voiceStartLevelTimer() {
+    if (FishMP._voiceLevelTimer || typeof setInterval !== 'function') return;
+    if (!FishMP._micAnalyser && Object.keys(FishMP._remoteAudio).length === 0) return;
+    FishMP._voiceLevelTimer = setInterval(voiceLevelTick, VOICE_LEVEL_MS);
+}
+function voiceStopLevelTimer() {
+    if (FishMP._voiceLevelTimer) { clearInterval(FishMP._voiceLevelTimer); FishMP._voiceLevelTimer = null; }
+}
+
+/* Pasang suara masuk dari satu peer: elemen <audio> tersembunyi
+   (autoplay) + analyser untuk indikator bicara. Tanpa Audio (harness
+   node), stream tetap dicatat supaya logika tetap bisa dites. */
+function attachRemoteAudio(peerId, stream, call) {
+    closeRemoteAudio(peerId);
+    var rec = { stream: stream, audio: null, analyser: null, muted: FishMP.micMutedAll, call: call || null };
+    if (HAS_DOM && typeof Audio !== 'undefined') {
+        try {
+            var a = new Audio();
+            a.srcObject = stream;
+            a.autoplay = true;
+            a.muted = FishMP.micMutedAll;
+            a.volume = 1;
+            var p = a.play();
+            if (p && typeof p.catch === 'function') p.catch(function () { /* autoplay diblokir: jalan setelah interaksi berikutnya */ });
+            rec.audio = a;
+        } catch (e) { rec.audio = null; }
+    }
+    rec.analyser = voiceAnalyserFor(stream);
+    FishMP._remoteAudio[peerId] = rec;
+    if (rec.analyser) voiceStartLevelTimer();
+}
+function closeRemoteAudio(peerId) {
+    var rec = FishMP._remoteAudio[peerId];
+    if (!rec) return;
+    delete FishMP._remoteAudio[peerId];
+    if (rec.audio) {
+        try { rec.audio.pause(); rec.audio.srcObject = null; } catch (e) { /* abaikan */ }
+    }
+    var peer = FishMP.peers[peerId];
+    if (peer && peer.speaking) { peer.speaking = false; }
+    if (Object.keys(FishMP._remoteAudio).length === 0 && !FishMP._micAnalyser) voiceStopLevelTimer();
+}
+function closeAllRemoteAudio() {
+    Object.keys(FishMP._remoteAudio).forEach(function (id) { closeRemoteAudio(id); });
+}
+
+function closeAllVoiceCalls() {
+    Object.keys(FishMP._micCalls).forEach(function (id) {
+        var c = FishMP._micCalls[id];
+        try { if (c && typeof c.close === 'function') c.close(); } catch (e) { /* abaikan */ }
+    });
+    FishMP._micCalls = {};
+}
+function closeVoiceForPeer(id) {
+    var c = FishMP._micCalls[id];
+    if (c) { try { if (typeof c.close === 'function') c.close(); } catch (e) { /* abaikan */ } delete FishMP._micCalls[id]; }
+    closeRemoteAudio(id);
+}
+
+function wireVoiceCall(call, peerId) {
+    try {
+        call.on('stream', function (stream) { attachRemoteAudio(peerId, stream, call); });
+        call.on('close', function () {
+            /* Jangan hapus audio dari panggilan LAIN ke peer yang sama
+               (dedup: dua arah bisa kebuka bersamaan sebentar). */
+            var rec = FishMP._remoteAudio[peerId];
+            if (rec && rec.call === call) closeRemoteAudio(peerId);
+            if (FishMP._micCalls[peerId] === call) delete FishMP._micCalls[peerId];
+        });
+        call.on('error', function () {
+            var rec = FishMP._remoteAudio[peerId];
+            if (rec && rec.call === call) closeRemoteAudio(peerId);
+            if (FishMP._micCalls[peerId] === call) delete FishMP._micCalls[peerId];
+        });
+    } catch (e) { /* abaikan */ }
+}
+
+/* Telepon suara ke satu peer (hanya kalau mic nyala + ada stream). */
+function callPeerVoice(peerId) {
+    if (!FishMP.micOn || !FishMP._micStream) return null;
+    if (!FishMP.peer || typeof FishMP.peer.call !== 'function') return null;
+    var ex = FishMP._micCalls[peerId];
+    if (ex) return ex; /* sudah ada panggilan suara ke peer ini */
+    var call = null;
+    try { call = FishMP.peer.call(peerId, FishMP._micStream); } catch (e) { return null; }
+    if (!call) return null;
+    call._fishOutgoing = true;
+    FishMP._micCalls[peerId] = call;
+    wireVoiceCall(call, peerId);
+    return call;
+}
+
+/* Panggilan suara masuk: jawab dengan stream mic sendiri kalau mic
+   nyala, kalau tidak jawab tanpa stream (receive-only — tetap bisa
+   mendengar teman, tapi teman tidak mendengar kita). Dedup seperti
+   data channel: kalau dua arah kebuka bersamaan, yang id-nya lebih
+   kecil yang menelepon. */
+function onIncomingCall(call) {
+    if (!FishMP.active) { try { call.close(); } catch (e) { /* abaikan */ } return; }
+    var peerId = call.peer;
+    var ex = FishMP._micCalls[peerId];
+    if (ex && ex._fishOutgoing) {
+        if (FishMP.myId < peerId) { try { call.close(); } catch (e) { /* abaikan */ } return; } /* aku yang menelepon */
+        try { ex.close(); } catch (e) { /* abaikan */ }
+        delete FishMP._micCalls[peerId];
+    }
+    call._fishOutgoing = false;
+    FishMP._micCalls[peerId] = call;
+    wireVoiceCall(call, peerId);
+    try {
+        if (FishMP.micOn && FishMP._micStream) call.answer(FishMP._micStream);
+        else call.answer();
+    } catch (e) { /* abaikan */ }
+}
+
+/* Nyalakan mic. Mengembalikan {ok:true, pending:true} (izin mic
+   diminta async lewat getUserMedia) atau {ok:false, reason}.
+   reason: 'off' (bukan mode mabar), 'unsupported' (tidak ada
+   mediaDevices / getUserMedia). */
+function startMic() {
+    if (!FishMP.active) return { ok: false, reason: 'off' };
+    if (FishMP.micOn) return { ok: true, already: true };
+    if (!voiceSupported()) {
+        mpStatus('🎙️ Mic tidak didukung di perangkat ini.');
+        return { ok: false, reason: 'unsupported' };
+    }
+    var p = null;
+    try {
+        p = navigator.mediaDevices.getUserMedia({
+            audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+            video: false
+        });
+    } catch (e) {
+        mpStatus('🎙️ Mic tidak bisa diakses di perangkat ini.');
+        return { ok: false, reason: 'unsupported' };
+    }
+    if (!p || typeof p.then !== 'function') return { ok: false, reason: 'unsupported' };
+    p.then(function (stream) {
+        if (!FishMP.active) { /* keluar room selagi dialog izin tampil */
+            try { stream.getTracks().forEach(function (t) { t.stop(); }); } catch (e) { /* abaikan */ }
+            return;
+        }
+        FishMP._micStream = stream;
+        FishMP.micOn = true;
+        try { FishMP._micAnalyser = voiceAnalyserFor(stream); } catch (e) { FishMP._micAnalyser = null; }
+        if (FishMP._micAnalyser) voiceStartLevelTimer();
+        /* Tutup semua panggilan suara lama (misal receive-only dari
+           sebelum mic nyala — panggilan itu tidak bisa ditambahi
+           stream) lalu telepon ulang semua peer dengan stream mic,
+           supaya teman langsung mendengar kita. */
+        closeAllVoiceCalls();
+        Object.keys(FishMP.conns).forEach(function (id) { callPeerVoice(id); });
+        updateMicUI();
+        mpStatus('🎙️ Mic nyala — teman satu room bisa mendengarmu.');
+    }).catch(function (err) {
+        var name = (err && err.name) || '';
+        if (name === 'NotAllowedError' || name === 'SecurityError')
+            mpStatus('🎙️ Izin mic ditolak — nyalakan izin Mic untuk aplikasi ini di Pengaturan HP, lalu coba lagi.');
+        else if (name === 'NotFoundError' || name === 'OverconstrainedError')
+            mpStatus('🎙️ Tidak ada mic di perangkat ini.');
+        else
+            mpStatus('🎙️ Mic tidak bisa dinyalakan (' + (name || 'gagal') + '). Game tetap jalan seperti biasa.');
+        updateMicUI();
+    });
+    updateMicUI();
+    return { ok: true, pending: true };
+}
+
+function stopMic() {
+    closeAllVoiceCalls();
+    closeAllRemoteAudio();
+    if (FishMP._micStream) {
+        try { FishMP._micStream.getTracks().forEach(function (t) { try { t.stop(); } catch (e) { /* abaikan */ } }); } catch (e) { /* abaikan */ }
+        FishMP._micStream = null;
+    }
+    FishMP._micAnalyser = null;
+    FishMP.micOn = false;
+    FishMP.speakingSelf = false;
+    voiceStopLevelTimer();
+    updateMicUI();
+}
+
+function toggleMic() {
+    if (!FishMP.active) return { ok: false, reason: 'off' };
+    if (FishMP.micOn) { stopMic(); mpStatus('🎙️ Mic mati.'); return { ok: true, off: true }; }
+    return startMic();
+}
+
+/* Bisukan / nyalakan lagi suara SEMUA teman (mic sendiri tetap jalan). */
+function toggleMuteAll() {
+    FishMP.micMutedAll = !FishMP.micMutedAll;
+    Object.keys(FishMP._remoteAudio).forEach(function (id) {
+        var rec = FishMP._remoteAudio[id];
+        rec.muted = FishMP.micMutedAll;
+        if (rec.audio) { try { rec.audio.muted = FishMP.micMutedAll; } catch (e) { /* abaikan */ } }
+    });
+    updateMicUI();
+    mpStatus(FishMP.micMutedAll ? '🔇 Suara semua teman dibisukan.' : '🔊 Suara teman dinyalakan lagi.');
+    return FishMP.micMutedAll;
+}
+
+/* Tampilkan / sembunyikan tombol mic mengambang (hanya saat main mabar). */
+function updateMicVisibility() {
+    mpShow($('mpMicBtn'), FishMP.active && FishMP.state === 'playing');
+}
+
+/* Sinkronkan semua tombol mic dengan status (tanpa DOM = no-op). */
+function updateMicUI() {
+    if (!HAS_DOM) return;
+    var on = FishMP.micOn;
+    var floatBtn = $('mpMicBtn');
+    if (floatBtn) {
+        floatBtn.classList.toggle('mp-mic-on', on);
+        floatBtn.classList.toggle('mp-mic-off', !on);
+        floatBtn.textContent = on ? '🎙️' : '🔇';
+        floatBtn.setAttribute('aria-label', on ? 'Matikan mic' : 'Nyalakan mic');
+        floatBtn.title = on ? 'Mic nyala — ketuk untuk mematikan' : 'Mic mati — ketuk untuk menyalakan';
+        floatBtn.classList.toggle('mp-mic-speaking', !!FishMP.speakingSelf);
+    }
+    var lobbyBtn = $('mpMicLobbyBtn');
+    if (lobbyBtn) lobbyBtn.textContent = on ? '🎙️ Mic: Nyala' : '🎙️ Mic: Mati';
+    var muteBtns = [$('mpMuteAllBtn'), $('mpMuteAllBoardBtn')];
+    muteBtns.forEach(function (b) {
+        if (b) b.textContent = FishMP.micMutedAll ? '🔊 Suara: Nyala' : '🔇 Bisukan Semua';
+    });
 }
 
 /* ---------------- Mystery Box (mabar) ----------------
@@ -1127,6 +1463,7 @@ function enterPlaying() {
     FishMP.endShown = false;
     mpShow($('mpLobby'), false);
     mpShow($('mpBoard'), true);
+    updateMicVisibility(); /* tombol mic mengambang tampil saat main */
     renderBoard();
     /* Mystery Box: mode mabar dinyalakan SEBELUM game.start, supaya
        resetMystery() di startGame tidak menghapus mode ini. */
@@ -1220,6 +1557,7 @@ function showMpEnd(winner, board) {
     }
     mpShow($('mpEnd'), true);
     mpShow($('mpBoard'), false);
+    updateMicVisibility(); /* layar akhir: tombol mic mengambang sembunyi */
     setMinimapVisible(false);
 }
 
@@ -1533,6 +1871,10 @@ function bindMpButtons() {
     bindTap($('mpChatBoardBtn'), toggleChat);
     bindTap($('mpMinimapBtn'), toggleMinimap);
     bindTap($('mpMinimapCloseBtn'), toggleMinimap);
+    bindTap($('mpMicBtn'), toggleMic);
+    bindTap($('mpMicLobbyBtn'), toggleMic);
+    bindTap($('mpMuteAllBtn'), toggleMuteAll);
+    bindTap($('mpMuteAllBoardBtn'), toggleMuteAll);
     bindTap($('mpChatCloseBtn'), function () { setChatOpen(false); });
     bindTap($('mpChatSendBtn'), sendChatFromInput);
     var chatInput = $('mpChatInput');
@@ -1557,6 +1899,7 @@ function bindMpButtons() {
 
 function leaveRoom() {
     try { broadcast({ t: 'bye', id: FishMP.myId }); } catch (e) { /* abaikan */ }
+    stopMic(); /* voice chat: mic mati + semua track di-stop + panggilan ditutup */
     stopMpLoops();
     if (FishMP.peer) { try { FishMP.peer.destroy(); } catch (e) { /* abaikan */ } }
     FishMP.peer = null;
@@ -1564,13 +1907,18 @@ function leaveRoom() {
     FishMP._chatUnread = 0;
     FishMP._chatOpen = false;
     mpShow($('mpChat'), false);
+    /* State dimatikan DULU sebelum updateMicVisibility, supaya tombol
+       mic mengambang langsung sembunyi (sebelumnya updateMicVisibility
+       dipanggil saat state masih 'playing', jadi tombol tetap tampil
+       setelah keluar room). */
+    FishMP.active = false;
+    FishMP.isHost = false;
+    FishMP.state = 'off';
+    updateMicVisibility();
     setMinimapVisible(false);
     /* Mystery Box: keluar room = keluar mode mabar + bersih-bersih. */
     try { if (typeof Mystery !== 'undefined' && Mystery.setMpMode) Mystery.setMpMode(false, false); } catch (e) { /* abaikan */ }
     try { if (typeof resetMystery === 'function') resetMystery(); } catch (e) { /* abaikan */ }
-    FishMP.active = false;
-    FishMP.isHost = false;
-    FishMP.state = 'off';
     FishMP.peers = {};
     FishMP.conns = {};
     FishMP.prey = {};
@@ -1596,6 +1944,18 @@ FishMP._onChat = onChat; /* hook test saja: simulasikan pesan chat masuk */
 FishMP.toggleChat = toggleChat;
 FishMP.setChatOpen = setChatOpen;
 FishMP.toggleMinimap = toggleMinimap;
+FishMP.toggleMic = toggleMic;
+FishMP.startMic = startMic;
+FishMP.stopMic = stopMic;
+FishMP.toggleMuteAll = toggleMuteAll;
+FishMP.voiceSupported = voiceSupported;
+FishMP._voice = { /* hook test saja */
+    onIncomingCall: onIncomingCall,
+    callPeerVoice: callPeerVoice,
+    attachRemoteAudio: attachRemoteAudio,
+    closeRemoteAudio: closeRemoteAudio,
+    voiceLevelTick: voiceLevelTick
+};
 FishMP._minimapPoint = minimapPoint; /* hook test: pemetaan posisi -> titik minimap */
 FishMP.MINIMAP_X_RANGE = MINIMAP_X_RANGE;
 /* Mystery Box: hubungkan adapter MP di sim/mystery.js (kalau termuat).

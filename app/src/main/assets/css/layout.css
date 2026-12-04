@@ -2,6 +2,18 @@
    Hanya untuk editor layout + outline saat mengedit. Gameplay tidak
    disentuh. */
 
+/* ---- Backdrop editor layout: ketuk di luar panel untuk menutup ----
+   z-index 84: di bawah panel editor (85), di atas menu/lobby/chat
+   (60–80), dan di bawah controller saat mengedit (90) supaya gagang
+   seret tetap bisa dipegang. */
+#layoutBackdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 84;
+    background: rgba(0, 0, 0, 0.55);
+}
+#layoutBackdrop[hidden] { display: none; }
+
 /* ---- Panel editor layout ---- */
 #layoutEditor {
     position: fixed;
@@ -21,6 +33,35 @@
     text-align: center;
 }
 #layoutEditor[hidden] { display: none; }
+/* Tombol ✕ besar di pojok panel — selalu kelihatan, tidak perlu scroll. */
+.layout-x {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    border: 2px solid #fff;
+    background: #e53935;
+    color: #fff;
+    font-size: 20px;
+    font-weight: bold;
+    line-height: 1;
+    cursor: pointer;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5);
+    z-index: 2;
+}
+.layout-x:active { transform: scale(0.92); }
+/* Baris tombol SAVE / DELETE / Tutup menempel di bawah panel (sticky)
+   supaya selalu kelihatan tanpa scroll di layar landscape. */
+.layout-actions {
+    position: sticky;
+    bottom: -14px;
+    margin: 12px -16px -14px;
+    padding: 10px 16px 12px;
+    background: rgba(4, 40, 61, 0.98);
+    border-top: 1px solid rgba(255, 255, 255, 0.25);
+}
 .layout-row {
     display: flex;
     gap: 8px;
@@ -37,16 +78,30 @@
 .musicVol { width: 140px; accent-color: #4fc3f7; }
 
 /* ---- Mode edit: controller dipaksa tampil di atas panel editor,
-   klaster digarisbawahi + gagang seret, input game dimatikan ---- */
+   klaster digarisbawahi + gagang seret, input game dimatikan ----
+   Tombol mic juga dipaksa tampil saat mode edit (meskipun sedang
+   tidak mabar), supaya posisinya bisa diatur lebih dulu. */
 body.layout-editing #xboxPad { display: block !important; z-index: 90; }
+body.layout-editing #mpMicBtn { display: flex !important; z-index: 90; }
 body.layout-editing #xboxStick,
-body.layout-editing #xboxButtons { pointer-events: none; }
+body.layout-editing #xboxButtons,
+body.layout-editing #mpMicBtn { pointer-events: none; }
 body.layout-editing .xbox-btn { pointer-events: none; }
+/* Panel chat saat mengedit: naik di atas backdrop (84) dan panel
+   editor (85) supaya bisa digeser, tapi interaksinya dimatikan
+   kecuali gagang seret (input/kirim jangan sampai kepegang). */
+body.layout-editing #mpChat { z-index: 86; pointer-events: none; }
+body.layout-editing #mpChat .layout-grip { pointer-events: auto; }
 #xboxStick.layout-draggable,
-#xboxButtons.layout-draggable {
+#xboxButtons.layout-draggable,
+#mpMicBtn.layout-draggable,
+#mpChat.layout-draggable {
     outline: 2px dashed #ffd54f;
     outline-offset: 4px;
 }
+/* Gagang seret chat menempel di luar panel (overflow mp.css hidden),
+   jadi overflow dibuka saat mengedit supaya gagang kelihatan. */
+#mpChat.layout-draggable { overflow: visible; }
 .layout-grip {
     position: absolute;
     top: -16px;

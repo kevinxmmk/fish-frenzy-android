@@ -86,7 +86,7 @@ function loadLayout(st) {
 }
 var st1 = makeStorage();
 var L1 = loadLayout(st1);
-check('layout: bawaan kosong (pakai CSS)', JSON.stringify(L1.get()) === JSON.stringify({ stick: null, buttons: null }));
+check('layout: bawaan kosong (pakai CSS)', JSON.stringify(L1.get()) === JSON.stringify({ stick: null, buttons: null, mic: null, chat: null }));
 check('layout: normalisasi posisi + skala valid', (() => {
     var n = L1._normalize({ stick: { x: 0.1, y: 0.7, scale: 1.2 }, buttons: { x: 0.8, y: 0.7, scale: 0.9 } });
     return n.stick.x === 0.1 && n.stick.scale === 1.2 && n.buttons.scale === 0.9;
@@ -97,15 +97,15 @@ check('layout: x/y dijepit 0..1, sampah dibuang', (() => {
     return n.stick.x === 1 && n.stick.y === 0 && n.buttons === null;
 })());
 check('layout: clampCluster tidak keluar layar', (() => {
-    var c = L1._clampCluster(-50, -50, 132, 800, 400);
+    var c = L1._clampCluster(-50, -50, 132, 132, 800, 400);
     return c.x === 0 && c.y === L1.TOP_GUARD_PX;
 })());
 check('layout: clampCluster menjaga strip atas (HUD/jeda)', (() => {
-    var c = L1._clampCluster(100, 10, 132, 800, 400);
+    var c = L1._clampCluster(100, 10, 132, 132, 800, 400);
     return c.y === L1.TOP_GUARD_PX;
 })());
 check('layout: clampCluster menahan tepi kanan/bawah', (() => {
-    var c = L1._clampCluster(790, 390, 132, 800, 400);
+    var c = L1._clampCluster(790, 390, 132, 132, 800, 400);
     return c.x === 800 - 132 && c.y === 400 - 132;
 })());
 check('layout: set + get round-trip + tersimpan', (() => {
@@ -121,14 +121,19 @@ check('layout: setScale menjepit + menyimpan', (() => {
     var s = L1.setScale('buttons', 9);
     return s === 1.5 && L1.get().buttons.scale === 1.5;
 })());
+check('layout: klaster mic ikut tersimpan (voice chat)', (() => {
+    L1.set({ stick: null, buttons: null, mic: { x: 0.9, y: 0.45, scale: 1.2 } });
+    var g = L1.get();
+    return g.mic && g.mic.x === 0.9 && g.mic.scale === 1.2 && g.stick === null;
+})());
 check('layout: reset kembali ke bawaan + hapus simpanan', (() => {
     L1.reset();
-    return JSON.stringify(L1.get()) === JSON.stringify({ stick: null, buttons: null }) && !('fishFrenzy.layout.v1' in st1._data);
+    return JSON.stringify(L1.get()) === JSON.stringify({ stick: null, buttons: null, mic: null, chat: null }) && !('fishFrenzy.layout.v1' in st1._data);
 })());
 check('layout: storage rusak -> bawaan aman', (() => {
     var bad = makeStorage({ 'fishFrenzy.layout.v1': '{bukan json' });
     var L3 = loadLayout(bad);
-    return JSON.stringify(L3.get()) === JSON.stringify({ stick: null, buttons: null });
+    return JSON.stringify(L3.get()) === JSON.stringify({ stick: null, buttons: null, mic: null, chat: null });
 })());
 
 /* ---------------- 3. Backsound ---------------- */

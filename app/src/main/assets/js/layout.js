@@ -3,21 +3,34 @@
 /* =====================================================================
    Fish Frenzy — Custom Layout (atur posisi + ukuran kontrol)
    ---------------------------------------------------------------------
-   Pemain bisa menggeser dan mengubah ukuran dua klaster kontrol Xbox
-   virtual: analog kiri (#xboxStick) dan tombol A/B/X/Y (#xboxButtons).
-   Joystick sentuh bawaan (separuh kiri layar) dan tahan-kanan-untuk-
-   ngebut tidak punya elemen tetap, jadi tidak termasuk — yang diatur
-   adalah overlay controller yang kelihatan.
+   Pemain bisa menggeser dan mengubah ukuran empat klaster di layar:
+   analog kiri (#xboxStick), tombol A/B/X/Y (#xboxButtons), tombol
+   mic mengambang saat mabar (#mpMicBtn, voice chat), dan panel
+   live chat mabar (#mpChat). Joystick sentuh bawaan (separuh kiri
+   layar) dan tahan-kanan-untuk-ngebut tidak punya elemen tetap, jadi
+   tidak termasuk — yang diatur adalah overlay yang kelihatan.
+   Tombol mic muncul di editor meskipun sedang tidak mabar (dipaksa
+   tampil saat mode edit), supaya posisinya bisa diatur lebih dulu.
 
    - Posisi disimpan sebagai fraksi viewport (0..1), jadi tetap benar
      sesudah rotasi / ganti ukuran layar; ukuran disimpan sebagai skala
      0.7–1.5 dari ukuran bawaan.
    - Disimpan di localStorage ('fishFrenzy.layout.v1'), diterapkan
      otomatis tiap load + tiap resize.
-   - Editor dibuka dari menu ("🎛 Atur Layout") atau panel jeda:
-     seret gagang ✥ di tiap klaster untuk memindah, geser slider untuk
-     ukuran, Simpan / Reset / Tutup. Saat editor terbuka, controller
-     dipaksa tampil di atas panel supaya bisa langsung digeser.
+   - Editor dibuka dari menu ("🎛 Atur Layout") atau panel jeda, dan
+     bisa dibuka LAGI kapan saja lewat tombol yang sama sesudah ditutup.
+     Menutup editor: tombol ✕ besar di pojok panel, tombol Tutup, atau
+     ketuk di luar panel (backdrop). Baris tombol SAVE / DELETE / Tutup
+     menempel di bawah panel (sticky) supaya selalu kelihatan tanpa
+     scroll — tombol Tutup di versi lama ada di bawah dan ketutup saat
+     panel di-scroll di layar landscape.
+   - SAVE menyimpan layout yang sudah diatur (tetap tersimpan saat
+     game ditutup-buka lagi); DELETE menghapus layout yang tersimpan
+     dan mengembalikan layout bawaan.
+   - Saat editor terbuka, controller + panel chat dipaksa tampil di
+     atas panel supaya bisa langsung digeser; panel chat yang sedang
+     tidak terbuka ditampilkan sebagai PRATINJAU saja (disembunyikan
+     lagi saat editor ditutup kalau chat memang tidak terbuka).
    - Area penting dilindungi: klaster tidak bisa menutupi strip atas
      layar (HUD kiri, bar + tombol jeda kanan, papan skor mabar) dan
      tidak bisa keluar dari layar.
@@ -25,8 +38,9 @@
      analog (stickMeasure) memakai getBoundingClientRect, jadi tetap
      benar di posisi baru.
 
-   File ini TIDAK mengubah xbox-controller.js: ia bekerja lewat DOM
-   yang sudah dibuat controller itu (script ini dimuat sesudahnya).
+   File ini TIDAK mengubah xbox-controller.js atau multiplayer.js: ia
+   bekerja lewat DOM yang sudah dibuat file-file itu (script ini
+   dimuat sesudahnya).
    ===================================================================== */
 
 (function (root) {
@@ -35,8 +49,11 @@ var HAS_DOM = typeof document !== 'undefined' && typeof window !== 'undefined';
 var LAYOUT_KEY = 'fishFrenzy.layout.v1';
 var TOP_GUARD_PX = 72;   /* strip atas (HUD + bar + jeda) tidak boleh tertutup */
 var SCALE_MIN = 0.7, SCALE_MAX = 1.5;
-/* Ukuran bawaan klaster (px, dari xbox-controller.css). */
-var BASE_SIZE = { stick: 132, buttons: 168 };
+var CLUSTERS = ['stick', 'buttons', 'mic', 'chat'];
+/* Ukuran bawaan klaster (px; stick/buttons dari xbox-controller.css,
+   mic dari voice.css, chat dari mp.css: lebar 340, tinggi kira-kira 320). */
+var BASE_SIZE = { stick: 132, buttons: 168, mic: 56, chat: 340 };
+var BASE_SIZE_H = { stick: 132, buttons: 168, mic: 56, chat: 320 };
 
 function clamp(v, a, b) { return v < a ? a : (v > b ? b : v); }
 function clampScale(s) {
@@ -46,13 +63,14 @@ function clampScale(s) {
 }
 /* Layout bawaan = posisi CSS (null = pakai CSS, tidak ada inline style). */
 function defaultLayout() {
-    return { stick: null, buttons: null };
+    return { stick: null, buttons: null, mic: null, chat: null };
 }
-/* Normalisasi + validasi layout mentah (dari storage / luar). */
+/* Normalisasi + validasi layout mentah (dari storage / luar).
+   Simpanan lama (tanpa field chat) tetap valid: chat jadi null. */
 function normalizeLayout(raw) {
-    var out = { stick: null, buttons: null };
+    var out = { stick: null, buttons: null, mic: null, chat: null };
     if (!raw || typeof raw !== 'object') return out;
-    ['stick', 'buttons'].forEach(function (k) {
+    CLUSTERS.forEach(function (k) {
         var c = raw[k];
         if (!c || typeof c !== 'object') return;
         var x = Number(c.x), y = Number(c.y);
@@ -62,11 +80,14 @@ function normalizeLayout(raw) {
     return out;
 }
 /* Jepit satu klaster ke dalam viewport (px), dengan strip atas dijaga.
+   wPx/hPx = lebar/tinggi klaster saat ini (px). Tinggi dijepit supaya
+   klaster selalu muat di layar (tidak terkunci di satu posisi).
    Mengembalikan {x, y} kiri-atas klaster dalam px. */
-function clampCluster(x, y, sizePx, vw, vh) {
+function clampCluster(x, y, wPx, hPx, vw, vh) {
+    hPx = Math.min(hPx, Math.max(0, vh - TOP_GUARD_PX));
     return {
-        x: clamp(x, 0, Math.max(0, vw - sizePx)),
-        y: clamp(y, TOP_GUARD_PX, Math.max(TOP_GUARD_PX, vh - sizePx))
+        x: clamp(x, 0, Math.max(0, vw - wPx)),
+        y: clamp(y, TOP_GUARD_PX, Math.max(TOP_GUARD_PX, vh - hPx))
     };
 }
 function store(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* abaikan */ } }
@@ -74,7 +95,8 @@ function load(k) { try { return localStorage.getItem(k); } catch (e) { return nu
 
 var FishLayout = {
     current: defaultLayout(),
-    editing: false
+    editing: false,
+    _chatPreview: false /* true saat panel chat ditampilkan hanya sebagai pratinjau editor */
 };
 try {
     var saved = load(LAYOUT_KEY);
@@ -84,10 +106,27 @@ root.FishLayout = FishLayout;
 
 function clusterEl(kind) {
     if (!HAS_DOM) return null;
-    return document.getElementById(kind === 'stick' ? 'xboxStick' : 'xboxButtons');
+    if (kind === 'stick') return document.getElementById('xboxStick');
+    if (kind === 'buttons') return document.getElementById('xboxButtons');
+    if (kind === 'mic') return document.getElementById('mpMicBtn');
+    if (kind === 'chat') return document.getElementById('mpChat');
+    return null;
 }
 function clusterSizePx(kind, scale) {
     return BASE_SIZE[kind] * (scale || 1);
+}
+function clusterHeightPx(kind, scale) {
+    return BASE_SIZE_H[kind] * (scale || 1);
+}
+/* Ukuran klaster saat ini (px): pakai rect DOM kalau elemen kelihatan,
+   kalau tidak pakai ukuran bawaan × skala. */
+function clusterRectSize(kind, scale) {
+    var el = clusterEl(kind);
+    if (el) {
+        var r = el.getBoundingClientRect();
+        if (r && r.width > 0 && r.height > 0) return { w: r.width, h: r.height };
+    }
+    return { w: clusterSizePx(kind, scale), h: clusterHeightPx(kind, scale) };
 }
 
 FishLayout.get = function () { return JSON.parse(JSON.stringify(FishLayout.current)); };
@@ -108,7 +147,7 @@ FishLayout.reset = function () {
 FishLayout.apply = function () {
     if (!HAS_DOM) return;
     var vw = window.innerWidth || 0, vh = window.innerHeight || 0;
-    ['stick', 'buttons'].forEach(function (kind) {
+    CLUSTERS.forEach(function (kind) {
         var el = clusterEl(kind);
         if (!el) return;
         var c = FishLayout.current[kind];
@@ -118,8 +157,8 @@ FishLayout.apply = function () {
             el.style.transform = '';
             return;
         }
-        var size = clusterSizePx(kind, c.scale);
-        var pos = clampCluster(c.x * vw, c.y * vh, size, vw, vh);
+        var size = clusterRectSize(kind, c.scale);
+        var pos = clampCluster(c.x * vw, c.y * vh, size.w, size.h, vw, vh);
         el.style.left = pos.x + 'px';
         el.style.top = pos.y + 'px';
         el.style.right = 'auto';
@@ -137,7 +176,7 @@ FishLayout.currentFrac = function (kind) {
 };
 
 /* ---------------- Editor ---------------- */
-var dragState = null; /* {kind, pointerId, startX, startY, origX, origY} */
+var dragState = null; /* {kind, pointerId, startX, startY, origX, origY, w, h} */
 
 function gripEl(kind) {
     var el = clusterEl(kind);
@@ -153,7 +192,7 @@ function gripEl(kind) {
     return g;
 }
 function showGrips(show) {
-    ['stick', 'buttons'].forEach(function (kind) {
+    CLUSTERS.forEach(function (kind) {
         var el = clusterEl(kind);
         if (!el) return;
         el.classList.toggle('layout-draggable', show);
@@ -170,32 +209,49 @@ function syncEditorUI() {
     if (!HAS_DOM) return;
     var s = document.getElementById('layoutStickSize');
     var b = document.getElementById('layoutBtnsSize');
+    var m = document.getElementById('layoutMicSize');
+    var ch = document.getElementById('layoutChatSize');
     var sv = document.getElementById('layoutStickSizeVal');
     var bv = document.getElementById('layoutBtnsSizeVal');
+    var mv = document.getElementById('layoutMicSizeVal');
+    var cv = document.getElementById('layoutChatSizeVal');
     var ss = Math.round(FishLayout.currentFrac('stick').scale * 100);
     var bs = Math.round(FishLayout.currentFrac('buttons').scale * 100);
+    var ms = Math.round(FishLayout.currentFrac('mic').scale * 100);
+    var cs = Math.round(FishLayout.currentFrac('chat').scale * 100);
     if (s) s.value = ss;
     if (b) b.value = bs;
+    if (m) m.value = ms;
+    if (ch) ch.value = cs;
     if (sv) sv.textContent = ss + '%';
     if (bv) bv.textContent = bs + '%';
+    if (mv) mv.textContent = ms + '%';
+    if (cv) cv.textContent = cs + '%';
 }
 
 function dragStart(kind, clientX, clientY, pointerId) {
     var el = clusterEl(kind);
     if (!el) return;
     var r = el.getBoundingClientRect();
-    dragState = { kind: kind, pointerId: pointerId, startX: clientX, startY: clientY, origX: r.left, origY: r.top };
+    var c = FishLayout.current[kind] || { scale: 1 };
+    var size = clusterRectSize(kind, c.scale);
+    dragState = {
+        kind: kind, pointerId: pointerId,
+        startX: clientX, startY: clientY,
+        origX: r.left, origY: r.top,
+        w: (r.width > 0 ? r.width : size.w),
+        h: (r.height > 0 ? r.height : size.h)
+    };
 }
 function dragMove(clientX, clientY) {
     if (!dragState) return;
     var vw = window.innerWidth, vh = window.innerHeight;
     var kind = dragState.kind;
     var c = FishLayout.current[kind] || { scale: 1 };
-    var size = clusterSizePx(kind, c.scale);
     var pos = clampCluster(
         dragState.origX + (clientX - dragState.startX),
         dragState.origY + (clientY - dragState.startY),
-        size, vw, vh);
+        dragState.w, dragState.h, vw, vh);
     FishLayout.current[kind] = { x: pos.x / vw, y: pos.y / vh, scale: c.scale };
     FishLayout.apply();
 }
@@ -236,6 +292,37 @@ function bindGrip(kind) {
     });
 }
 
+/* Panel chat ditampilkan sebagai pratinjau selama editor terbuka
+   (supaya posisinya bisa digeser walau chat sedang tidak terbuka).
+   Kalau chat memang sedang terbuka, bukan pratinjau: jangan ditutup
+   saat editor ditutup. */
+function showChatPreview() {
+    if (!HAS_DOM) return;
+    var chat = document.getElementById('mpChat');
+    if (!chat) return;
+    FishLayout._chatPreview = false;
+    if (chat.hidden) {
+        chat.hidden = false;
+        chat.classList.add('layout-preview');
+        FishLayout._chatPreview = true;
+    }
+}
+function hideChatPreview() {
+    if (!HAS_DOM) return;
+    if (!FishLayout._chatPreview) return;
+    var chat = document.getElementById('mpChat');
+    if (chat) {
+        chat.hidden = true;
+        chat.classList.remove('layout-preview');
+    }
+    FishLayout._chatPreview = false;
+}
+function showBackdrop(show) {
+    if (!HAS_DOM) return;
+    var b = document.getElementById('layoutBackdrop');
+    if (b) b.hidden = !show;
+}
+
 FishLayout.openEditor = function () {
     if (!HAS_DOM) return false;
     var panel = document.getElementById('layoutEditor');
@@ -243,11 +330,16 @@ FishLayout.openEditor = function () {
     FishLayout.editing = true;
     document.body.classList.add('layout-editing');
     panel.hidden = false;
-    /* Paksa controller tampil di atas panel editor supaya bisa digeser
-       (controller normalnya sembunyi saat overlay menu tampil). */
+    showBackdrop(true);
+    showChatPreview();
+    /* Paksa controller + panel chat tampil di atas panel editor supaya
+       bisa langsung digeser (controller normalnya sembunyi saat overlay
+       menu tampil). */
     showGrips(true);
     bindGrip('stick');
     bindGrip('buttons');
+    bindGrip('mic');
+    bindGrip('chat');
     syncEditorUI();
     statusText('Seret gagang ✥ untuk memindah. Ukuran lewat slider.');
     return true;
@@ -256,10 +348,25 @@ FishLayout.closeEditor = function () {
     if (!HAS_DOM) return;
     var panel = document.getElementById('layoutEditor');
     if (panel) panel.hidden = true;
+    showBackdrop(false);
+    hideChatPreview();
     FishLayout.editing = false;
     document.body.classList.remove('layout-editing');
     showGrips(false);
     if (dragState) dragEnd();
+};
+/* SAVE: simpan layout yang sudah diatur — tetap tersimpan saat game
+   ditutup-buka lagi (localStorage). */
+FishLayout.save = function () {
+    FishLayout.set(FishLayout.current);
+    statusText('Layout tersimpan ✓ — tetap tersimpan saat game dibuka lagi.');
+    return FishLayout.get();
+};
+/* DELETE: hapus layout yang tersimpan — kembali ke layout bawaan. */
+FishLayout.deleteSaved = function () {
+    FishLayout.reset();
+    statusText('Layout tersimpan dihapus — kembali ke bawaan.');
+    return FishLayout.get();
 };
 FishLayout.setScale = function (kind, scale) {
     var c = FishLayout.current[kind];
@@ -268,10 +375,15 @@ FishLayout.setScale = function (kind, scale) {
        dari DOM supaya skala tidak memindahkannya ke pojok. */
     if (!c) {
         var el = clusterEl(kind);
-        if (el) {
-            var r = el.getBoundingClientRect();
+        var r = el ? el.getBoundingClientRect() : null;
+        if (r && r.width > 0) {
             frac.x = r.left / window.innerWidth;
             frac.y = r.top / window.innerHeight;
+        } else if (kind === 'chat') {
+            /* Panel chat tertutup (tidak terukur): posisi bawaan di
+               kanan bawah, seperti di CSS. */
+            frac.x = Math.max(0, (window.innerWidth - BASE_SIZE.chat) / window.innerWidth);
+            frac.y = Math.max(0, (window.innerHeight - BASE_SIZE_H.chat) / window.innerHeight);
         } else { frac.x = 0.05; frac.y = 0.7; }
     }
     FishLayout.current[kind] = { x: frac.x, y: frac.y, scale: clampScale(scale) };
@@ -287,20 +399,24 @@ function bindEditorUI() {
     });
     var closeBtn = document.getElementById('layoutCloseBtn');
     if (closeBtn) closeBtn.addEventListener('click', function () { FishLayout.closeEditor(); });
+    /* Tombol ✕ besar di pojok panel — selalu kelihatan, tidak perlu scroll. */
+    var closeXBtn = document.getElementById('layoutCloseXBtn');
+    if (closeXBtn) closeXBtn.addEventListener('click', function () { FishLayout.closeEditor(); });
+    /* Ketuk di luar panel (backdrop) juga menutup editor. */
+    var backdrop = document.getElementById('layoutBackdrop');
+    if (backdrop) backdrop.addEventListener('click', function () { FishLayout.closeEditor(); });
     var saveBtn = document.getElementById('layoutSaveBtn');
-    if (saveBtn) saveBtn.addEventListener('click', function () {
-        FishLayout.set(FishLayout.current);
-        statusText('Layout tersimpan ✓');
-    });
+    if (saveBtn) saveBtn.addEventListener('click', function () { FishLayout.save(); });
     var resetBtn = document.getElementById('layoutResetBtn');
-    if (resetBtn) resetBtn.addEventListener('click', function () {
-        FishLayout.reset();
-        statusText('Layout kembali ke bawaan.');
-    });
+    if (resetBtn) resetBtn.addEventListener('click', function () { FishLayout.deleteSaved(); });
     var s = document.getElementById('layoutStickSize');
     if (s) s.addEventListener('input', function () { FishLayout.setScale('stick', Number(s.value) / 100); syncEditorUI(); });
     var b = document.getElementById('layoutBtnsSize');
     if (b) b.addEventListener('input', function () { FishLayout.setScale('buttons', Number(b.value) / 100); syncEditorUI(); });
+    var m = document.getElementById('layoutMicSize');
+    if (m) m.addEventListener('input', function () { FishLayout.setScale('mic', Number(m.value) / 100); syncEditorUI(); });
+    var ch = document.getElementById('layoutChatSize');
+    if (ch) ch.addEventListener('input', function () { FishLayout.setScale('chat', Number(ch.value) / 100); syncEditorUI(); });
 }
 
 if (HAS_DOM) {
@@ -320,6 +436,7 @@ FishLayout._normalize = normalizeLayout;
 FishLayout._clampCluster = clampCluster;
 FishLayout._default = defaultLayout;
 FishLayout._clampScale = clampScale;
+FishLayout.CLUSTERS = CLUSTERS;
 FishLayout.SCALE_MIN = SCALE_MIN;
 FishLayout.SCALE_MAX = SCALE_MAX;
 FishLayout.TOP_GUARD_PX = TOP_GUARD_PX;

@@ -253,3 +253,18 @@ anti-spam, log 50 pesan terakhir). Tombol "💬 Buka Chat" di lobby dan
 "💬 Chat" di bawah papan skor live; panel bisa dibuka/tutup saat lobby,
 main, maupun layar akhir. Nama + title pengirim ikut di pesan; pesan
 masuk saat panel tertutup memunculkan badge merah. Detail: `CHAT.md`.
+
+## Voice chat / mic mabar (2026-12-04)
+
+Suara antar pemain lewat WebRTC yang SAMA (PeerJS mesh): yang
+menyalakan mic menelepon semua peer di room dengan MediaStream
+mic-nya (`peer.call`, codec Opus, audio saja, tanpa video, tanpa
+server baru). Default MATI — nyalakan lewat tombol 🎙️ di lobby
+atau tombol mic bulat mengambang saat main; tombol mengambang itu
+bisa dipindah + diubah ukurannya lewat "Atur Layout" (klaster
+`'mic'` di `js/layout.js`). Ada tombol 🔇 Bisukan Semua dan
+indikator 🎙️ siapa yang sedang bicara (papan skor + slot lobby).
+Keluar room = mic mati + semua track di-stop. Izin
+`RECORD_AUDIO` (+ `MODIFY_AUDIO_SETTINGS`) di manifest dan
+`onPermissionRequest` di `MainActivity` (WebChromeClient bawaan
+menolak semua permission request). Detail: `VOICE_CHAT.md`.

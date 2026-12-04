@@ -1,0 +1,46 @@
+/* Fish Frenzy — Voice Chat (mic) mabar.
+   Hanya untuk tombol mic mengambang saat main mabar + statusnya.
+   Gameplay / chat teks / layout tidak disentuh. */
+
+/* ---- Tombol mic mengambang saat main mabar ----
+   Bulat, posisi bawaan kanan-tengah (tidak menutupi tombol Xbox kanan
+   bawah, tombol senjata atas-kanan, minimap, atau papan skor).
+   Posisi + ukuran BISA diubah lewat "Atur Layout" (klaster 'mic' di
+   js/layout.js) — posisi bawaan ini yang dipakai kalau layout mic
+   belum pernah diatur / setelah Reset. */
+#mpMicBtn {
+    position: fixed;
+    right: 12px;
+    top: 45%;
+    z-index: 7;
+    width: 56px;
+    height: 56px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 26px;
+    line-height: 1;
+    background: rgba(4, 40, 61, 0.85);
+    color: #fff;
+    border: 2px solid rgba(255, 255, 255, 0.6);
+    cursor: pointer;
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.5);
+    touch-action: manipulation;
+    padding: 0;
+}
+#mpMicBtn[hidden] { display: none; }
+/* Mic nyala: hijau. Mic mati: abu-abu, ikon 🔇. */
+#mpMicBtn.mp-mic-on {
+    background: #0a7d3b;
+    border-color: #4ade80;
+}
+#mpMicBtn.mp-mic-off { opacity: 0.85; }
+/* Aku sedang bicara: cincin hijau berdenyut di tombol. */
+#mpMicBtn.mp-mic-speaking {
+    animation: mpMicPulse 0.9s ease-in-out infinite;
+}
+@keyframes mpMicPulse {
+    0%, 100% { box-shadow: 0 0 0 3px rgba(74, 222, 128, 0.4), 0 2px 10px rgba(0, 0, 0, 0.5); }
+    50% { box-shadow: 0 0 0 8px rgba(74, 222, 128, 0.15), 0 2px 10px rgba(0, 0, 0, 0.5); }
+}

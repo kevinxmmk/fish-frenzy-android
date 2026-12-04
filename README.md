@@ -129,6 +129,18 @@ Di mode mabar ada live chat antar pemain (tombol 💬 di lobby / di
 bawah papan skor). Pesan dikirim lewat koneksi P2P yang sama, maks
 100 karakter, jeda 1 detik anti-spam. Detail: lihat [`CHAT.md`](CHAT.md).
 
+## Voice chat (mic) mabar 🎙️
+
+Ngobrol langsung pakai mic saat mabar — suara lewat WebRTC (PeerJS
+mesh) yang sama, codec Opus, audio saja, tanpa server baru. Mic
+default MATI, nyalakan lewat tombol 🎙️ di lobby atau tombol mic
+bulat mengambang saat main; tombol itu bisa dipindah + diubah
+ukurannya lewat "🎛 Atur Layout". Ada tombol 🔇 Bisukan Semua dan
+indikator 🎙️ siapa yang sedang bicara. Keluar room = mic mati.
+Butuh izin `RECORD_AUDIO` (+ `MODIFY_AUDIO_SETTINGS`) dan
+`onPermissionRequest` di `MainActivity`. Detail: lihat
+[`VOICE_CHAT.md`](VOICE_CHAT.md).
+
 ## Perbaikan signaling (2026-12-04)
 
 "Buat Room" gagal di APK lama karena `AndroidManifest.xml` tidak punya
