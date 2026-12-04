@@ -136,21 +136,6 @@ function addCoins(n) {
     refreshCoinDisplays();
     return FishSkins.coins;
 }
-/* ---------------- Mode tes: uang tak terbatas (SEMENTARA) ----------------
-   Fitur tes saja, BUKAN bagian permanen game. Tombol "Uang Tak
-   Terbatas (Tes)" di toko skin memanggil grantTestCoins(): saldo
-   di-top-up sampai 99.999 koin supaya semua skin bisa dicoba tanpa
-   nabung. JELAS terlihat sebagai mode tes (label + gaya tombol
-   sendiri), dan gampang dihapus nanti — lihat UNLIMITED_KOIN.md.
-   Koin tetap lokal per HP (localStorage), tidak disinkronkan di
-   mabar; harga skin dan jalur beli normal tidak diubah. */
-var TEST_COINS = 99999;
-function grantTestCoins() {
-    FishSkins.coins = Math.max(FishSkins.coins, TEST_COINS);
-    saveAll();
-    refreshCoinDisplays();
-    return FishSkins.coins;
-}
 /* Gerbang anti-farming: demo tidak memberi koin. */
 function isDemoRun() {
     try { return typeof demo !== 'undefined' && !!demo; } catch (e) { return false; }
@@ -941,8 +926,6 @@ FishSkins.currentSkinId = currentSkinId;
 FishSkins.currentSkin = currentSkin;
 FishSkins.coinsNow = function () { return FishSkins.coins; };
 FishSkins.addCoins = addCoins;
-FishSkins.grantTestCoins = grantTestCoins; /* mode tes sementara — lihat UNLIMITED_KOIN.md */
-FishSkins.TEST_COINS = TEST_COINS;
 FishSkins.awardCoins = awardCoins;
 FishSkins.buy = buy;
 FishSkins.equip = equip;
@@ -963,12 +946,6 @@ root.FishSkins = FishSkins;
 if (HAS_DOM) {
     try { bindTap(document.getElementById('skinBtn'), function () { shopShow(true); }); } catch (e) { /* abaikan */ }
     try { bindTap(document.getElementById('skinCloseBtn'), function () { shopShow(false); }); } catch (e) { /* abaikan */ }
-    /* Tombol mode tes: uang tak terbatas (sementara) — lihat UNLIMITED_KOIN.md. */
-    try { bindTap(document.getElementById('testCoinsBtn'), function () {
-        grantTestCoins();
-        shopStatus('🧪 MODE TES: koin jadi 99.999! Silakan coba semua skin.');
-        renderShop();
-    }); } catch (e) { /* abaikan */ }
     try { ensureCoinHud(); } catch (e) { /* abaikan */ }
     try { refreshCoinDisplays(); } catch (e) { /* abaikan */ }
     try { hookGameEvents(); } catch (e) { /* abaikan */ }

@@ -95,27 +95,5 @@
 }
 .skin-buy-btn:disabled { opacity: 0.5; cursor: default; }
 
-/* ---- Mode tes SEMENTARA: uang tak terbatas (UNLIMITED_KOIN.md) ----
-   Sengaja mencolok (kuning terang + garis putus-putus) supaya ketahuan
-   ini tombol tes, bukan bagian permanen game. Hapus blok ini saat
-   mode tes dicabut. */
-.test-coins-btn {
-    background: #ffea00;
-    color: #212121;
-    border: 3px dashed #ff6f00;
-    border-radius: 12px;
-    padding: 10px 16px;
-    font-size: 16px;
-    font-weight: bold;
-    cursor: pointer;
-    margin: 8px auto 4px;
-    display: inline-block;
-}
-.test-coins-note {
-    font-size: 13px;
-    color: #ffe082;
-    margin: 2px 0 10px;
-}
-
 /* Nama skin di slot lobby mabar (mp.css tidak disentuh). */
 .mp-slot-skin { display: block; font-size: 13px; color: #80deea; margin-left: 26px; }
