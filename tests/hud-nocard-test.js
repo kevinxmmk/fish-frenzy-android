@@ -86,7 +86,7 @@ for (const f of basisJs) {
     const mine = path.join(ASSETS, rel);
     if (!fs.existsSync(mine) || sha(mine) !== sha(f)) changedJs.push(rel);
 }
-check('file JS yang berubah vs basis hanya sim/mystery.js (auto-aim) (' + basisJs.length + ' file)', changedJs.length === 1 && changedJs[0] === 'sim/mystery.js', changedJs);
+check('tidak ada file JS yang berubah vs basis (' + basisJs.length + ' file)', changedJs.length === 0, changedJs);
 
 /* 4. Aturan kunci ada: wadah #bars hilang. */
 function hasRule(re) { return re.test(css); }

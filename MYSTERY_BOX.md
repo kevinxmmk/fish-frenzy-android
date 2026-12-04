@@ -75,33 +75,6 @@ dan dibalikin saat stun habis. Tidak ada perubahan di `sim/npc.js` atau
 - Pesan baru di `multiplayer.js`: `'mbox'`, `'mbox-take'`, `'mbox-gone'`,
   `'mbox-deny'`, `'blast'`.
 
-## Auto-aim 🎯 (tambahan 2026-12-04)
-
-Senjata yang punya garis bidik (Granat, RPG, Jaring) **otomatis
-mengunci target terdekat yang valid** — pemain tidak perlu
-mengarahkan manual lagi:
-
-- **Target valid:** ikan NPC yang bisa dimakan (lebih kecil dari
-  pemain, aturan EAT_MARGIN yang sama seperti makan: `player.r >
-  n.r * 1.15`) atau pemain lain di mabar yang juga lebih kecil.
-  Ikan yang lebih besar / sama besar tidak pernah dikunci, dan diri
-  sendiri tidak pernah jadi target.
-- **Jangkauan kunci:** target harus berada dalam jangkauan senjata
-  (granat 560, RPG 1150, jaring 650, diukur dari mulut). Target di
-  luar jangkauan tidak dikunci.
-- **Yang terlihat:** garis bidik berbelok mengikuti target yang
-  dikunci (ujung garis = posisi target) + 🎯 merah di target itu.
-  Proyektil meluncur ke arah target yang dikunci, ke arah mana pun
-  (360°) — tidak peduli ikan sedang menghadap ke mana.
-- **Tanpa target valid:** garis bidik + tembakan jalan lurus searah
-  berenang, persis seperti sebelum auto-aim.
-- **Tidak pakai auto-aim:** Bom Waktu (ditaruh di tempat) dan item
-  self (Cabai Rawit, Gelembung Sabun).
-- Damage / radius ledakan / stun 5 detik / cooldown 3 detik **tidak
-  berubah**. Teknis: `findAutoTarget()` di `sim/mystery.js` (diekspos
-  sebagai `Mystery.findAutoTarget`); kunci dihitung di `aimInfo()`
-  dan di `useMysteryItem()` sebelum slot item dikosongkan.
-
 ## Tombol senjata + garis bidik (tambahan user 2026-12-04)
 
 - Satu slot item, tapi tombol `#itemBtn` **mengikuti senjata yang
@@ -133,7 +106,6 @@ mengarahkan manual lagi:
 | `app/src/main/assets/core/utils.js`, `core/events.js`, `sim/fish.js` | Salinan utuh file asli (tidak diubah) — supaya test bisa memuat helper asli. |
 | `tests/mystery-test.js` | **Baru.** Test logika (49 test). |
 | `tests/mystery-mp-test.js` | **Baru.** Test sinkronisasi P2P (15 test). |
-| `tests/auto-aim-test.js` | **Baru.** Test auto-aim (28 test): kunci terdekat, ikan besar tidak dikunci, di luar jangkauan tidak dikunci, garis bidik mengikuti kunci, proyektil ke arah kunci, tanpa target = lurus, bom tetap ditaruh, mabar (remote kecil dikunci / besar tidak), demo tanpa auto-aim. |
 | `tests/smoke.js` | + Bagian 10: cek hook mystery (script, tombol, game.js, render.js, multiplayer.js, sounds.js). |
 
 Tidak diubah: `sim/player.js` (fitur makan), `sim/npc.js`, `sim/spawn.js`,
