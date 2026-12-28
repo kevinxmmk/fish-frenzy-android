@@ -3,21 +3,43 @@ plugins {
 }
 
 android {
-    namespace 'com.fishfrenzy.game'
+    // Package final untuk jalur Limited Distribution. Package lama
+    // com.fishfrenzy.game sudah pernah terpasang, sedangkan akun Limited
+    // Distribution hanya menerima package baru yang belum pernah terlihat
+    // di Android. Jangan pasang APK package baru ini sebelum package dan
+    // sertifikat keystore tetapnya terdaftar di Android Developer Console.
+    namespace 'com.kevinxmmk.kanibalfish'
     compileSdk 34
 
     defaultConfig {
-        applicationId 'com.fishfrenzy.game'
+        applicationId 'com.kevinxmmk.kanibalfish'
         minSdk 24
         targetSdk 34
         versionCode 1
         versionName '1.0'
     }
 
+    signingConfigs {
+        release {
+            // Diisi hanya di GitHub Actions dari secrets. Keystore dan
+            // kata sandinya tidak pernah disimpan di repo.
+            def keystorePath = System.getenv('KANIBAL_KEYSTORE_PATH')
+            if (keystorePath) {
+                storeFile file(keystorePath)
+                storePassword System.getenv('KANIBAL_KEYSTORE_PASSWORD')
+                keyAlias System.getenv('KANIBAL_KEY_ALIAS')
+                keyPassword System.getenv('KANIBAL_KEY_PASSWORD')
+            }
+        }
+    }
+
     buildTypes {
         release {
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+            if (System.getenv('KANIBAL_KEYSTORE_PATH')) {
+                signingConfig signingConfigs.release
+            }
         }
     }
 

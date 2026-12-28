@@ -29,8 +29,10 @@
         android:theme="@style/Theme.FishFrenzy"
         android:usesCleartextTraffic="false">
 
+        <!-- Kelas Java masih di package lama; applicationId/namespace sudah
+             pindah ke com.kevinxmmk.kanibalfish untuk Limited Distribution. -->
         <activity
-            android:name=".MainActivity"
+            android:name="com.fishfrenzy.game.MainActivity"
             android:exported="true"
             android:screenOrientation="sensorLandscape"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|smallestScreenSize|uiMode"
