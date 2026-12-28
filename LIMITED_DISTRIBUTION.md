@@ -12,18 +12,24 @@ maksimal 50 perangkat terotorisasi.
 1. **Jangan pasang APK package baru di HP mana pun dulu.** Package harus tetap
    benar-benar baru sampai registrasi selesai.
 2. Isi GitHub Actions secrets di repo:
-   - `KANIBAL_KEYSTORE_PASSWORD` — kata sandi keystore, buat yang panjang dan
+   - `KANIBAL_KEYSTORE_PASSWORD` — kata sandi keystore. Buat passphrase acak
+     panjang (minimal 16 karakter, workflow menolak yang lebih pendek) dan
      simpan juga di password manager.
    - `KANIBAL_KEY_ALIAS` — misalnya `kanibal-fish`.
-   - `KANIBAL_KEY_PASSWORD` — kata sandi kunci, boleh sama dengan kata sandi
-     keystore untuk PKCS12, tetapi tetap simpan di password manager.
+   - `KANIBAL_KEY_PASSWORD` — **wajib sama persis** dengan
+     `KANIBAL_KEYSTORE_PASSWORD`. Format PKCS12 tidak mendukung kata sandi
+     kunci yang berbeda; keytool akan mengabaikannya dan build rilis gagal.
 3. Jalankan workflow **Buat Keystore Rilis Kanibal Fish (SEKALI SAJA)** dan
    ketik konfirmasi `BUAT-KEYSTORE-BARU`.
-4. Download artifact keystore segera. Artifact hanya disimpan 1 hari.
-   Cadangkan file `kanibal-fish-release.jks` di dua tempat aman.
-5. Salin isi `KANIBAL_KEYSTORE_BASE64.txt` ke GitHub Actions secret baru
-   bernama `KANIBAL_KEYSTORE_BASE64`, lalu hapus artifact/run keystore dari
-   GitHub bila sudah tercadangkan.
+4. Download artifact keystore segera, lalu **hapus artifact/run-nya dari
+   GitHub**. Repo ini publik, jadi artifact bisa diunduh siapa pun yang login
+   GitHub selama masa simpannya (1 hari). Isi artifact bukan keystore polos,
+   melainkan `kanibal-fish-release.jks.enc` terenkripsi OpenSSL AES-256
+   dengan kata sandi keystore sebagai passphrase. Cadangkan file `.enc` itu
+   di dua tempat aman; tanpa kata sandinya file itu tidak bisa dibuka.
+5. Salin isi `KANIBAL_KEYSTORE_ENC_BASE64.txt` ke GitHub Actions secret baru
+   bernama `KANIBAL_KEYSTORE_ENC_BASE64`. Workflow build rilis akan
+   mendekripsinya di runner memakai `KANIBAL_KEYSTORE_PASSWORD`.
 6. Buat akun Android Developer Console jalur **Limited distribution** +
    **Personal**. Siapkan akun Google, verifikasi 2 langkah, profil pembayaran
    Google untuk nama legal/alamat, dan email kontak.
@@ -48,8 +54,14 @@ maksimal 50 perangkat terotorisasi.
 
 ## Keamanan
 
-- Keystore, file base64 keystore, dan kata sandi tidak boleh masuk repo,
-  chat, screenshot, atau catatan biasa.
+- Keystore polos, file base64 keystore polos, dan kata sandi tidak boleh
+  masuk repo, chat, screenshot, atau catatan biasa. Yang boleh berpindah
+  hanya bentuk terenkripsinya (`.jks.enc` / secret
+  `KANIBAL_KEYSTORE_ENC_BASE64`).
+- Membuka cadangan `.enc` secara lokal (butuh OpenSSL):
+  `openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -in kanibal-fish-release.jks.enc -out kanibal-fish-release.jks`
+  lalu masukkan kata sandi keystore saat diminta. Jangan ketik kata sandinya
+  sebagai argumen perintah.
 - Workflow pembuatan keystore hanya boleh dijalankan sekali. Menjalankannya
   lagi membuat kunci berbeda yang tidak cocok dengan registrasi/update lama.
 - Artifact keystore adalah cadangan sementara, bukan tempat penyimpanan
