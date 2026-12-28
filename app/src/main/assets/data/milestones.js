@@ -6,15 +6,15 @@ const MILESTONES = {
   king: {
     storage: 'fishFrenzy.bestKingTime.',
     icon: '👑',
-    title: 'You are the Sea King!',
-    sub: 'You climbed all the way to the top of the food chain. Now keep growing to the maximum size!',
+    title: 'Kamu Raja Laut!',
+    sub: 'Kamu sudah sampai di puncak rantai makanan. Terus tumbuh sampai ukuran maksimal!',
     epic: false
   },
   max: {
     storage: 'fishFrenzy.bestMaxTime.',
     icon: '🐋',
-    title: 'Maximum size reached!',
-    sub: 'You are the biggest fish in the sea — this is as big as anyone can get. From here on, eating won\'t make you any bigger.',
+    title: 'Ukuran maksimal tercapai!',
+    sub: 'Kamu ikan terbesar di laut — ini sudah sebesar-besarnya. Mulai sekarang, makan tidak akan membuatmu lebih besar lagi.',
     epic: true
   }
 };

@@ -9,11 +9,11 @@
 // npcBoost: an NPC's dash stamina as a share of the player's boostMax; npcBoostRecharge: seconds after a dash
 // until the whole tank comes back at once
 const DIFFICULTIES = {
-  easy:   { label: 'Easy',   food: 2,   npcSpeed: 0.9,  boostMax: 1.5,  boostRegen: 1.5,  npcAimError: 20, npcReaction: 0.4, meal: 0.6,
+  easy:   { label: 'Mudah',   food: 2,   npcSpeed: 0.9,  boostMax: 1.5,  boostRegen: 1.5,  npcAimError: 20, npcReaction: 0.4, meal: 0.6,
             npcBoost: 1 / 8,  npcBoostRecharge: 20 },
-  medium: { label: 'Medium', food: 1.5, npcSpeed: 0.95, boostMax: 1.25, boostRegen: 1.25, npcAimError: 10, npcReaction: 0.3, meal: 0.5,
+  medium: { label: 'Sedang', food: 1.5, npcSpeed: 0.95, boostMax: 1.25, boostRegen: 1.25, npcAimError: 10, npcReaction: 0.3, meal: 0.5,
             npcBoost: 3 / 16, npcBoostRecharge: 15 },
-  hard:   { label: 'Hard',   food: 1.0, npcSpeed: 1.0,  boostMax: 1.0,  boostRegen: 1.0,  npcAimError: 5,  npcReaction: 0.2, meal: 0.4,
+  hard:   { label: 'Sulit',   food: 1.0, npcSpeed: 1.0,  boostMax: 1.0,  boostRegen: 1.0,  npcAimError: 5,  npcReaction: 0.2, meal: 0.4,
             npcBoost: 1 / 4,  npcBoostRecharge: 10 }
 };
 
@@ -46,11 +46,11 @@ const MAX_LEAP_ELEV = 1.2;     // launch angle cap (~69°), so the fish always a
 // spaced geometrically (each ≈ 2.2× the previous) so every stage takes a similar share of the growth;
 // the Sea King grows on to 200 t, 29 m
 const STAGES = [
-  { name: 'Fry',          maxR: 32,       color: '#ffd54f' },  // ≤ 63 g, ≤ 20 cm
-  { name: 'Small Fish',   maxR: 70,       color: '#4fc3f7' },  // ≤ 4.5 kg, ≤ 82 cm
-  { name: 'Big Fish',     maxR: 151,      color: '#66bb6a' },  // ≤ 295 kg, ≤ 3.3 m
-  { name: 'Shark',        maxR: 327,      color: '#90a4ae' },  // ≤ 20 t, ≤ 13 m
-  { name: 'Sea King',     maxR: Infinity, color: '#ba68c8' }
+  { name: 'Burayak',          maxR: 32,       color: '#ffd54f' },  // ≤ 63 g, ≤ 20 cm
+  { name: 'Ikan Kecil',   maxR: 70,       color: '#4fc3f7' },  // ≤ 4.5 kg, ≤ 82 cm
+  { name: 'Ikan Besar',     maxR: 151,      color: '#66bb6a' },  // ≤ 295 kg, ≤ 3.3 m
+  { name: 'Hiu',        maxR: 327,      color: '#90a4ae' },  // ≤ 20 t, ≤ 13 m
+  { name: 'Raja Laut',     maxR: Infinity, color: '#ba68c8' }
 ];
 const EAT_MARGIN = 1.15; // must be this much bigger (in radius) to eat / be eaten
 
@@ -176,6 +176,12 @@ const JELLY_SURFACE_MARGIN = 35; // the top of a bell drifts no closer to the su
 const FISH_HIT = [[0.55, 0.4], [0.05, 0.56], [-0.45, 0.4], [-1.3, 0.28]];
 // The only part that can eat: the head in front of the gill line, [offset along heading, radius]
 const MOUTH_HIT = [0.72, 0.32];
+// Edible body of a fish as one ellipse, for mouthHitsFish (sim/fish.js): [center offset along heading,
+// semi-major along the body, semi-minor across it], in units of r. It matches what fishBodyPath draws:
+// nose +1.0r .. tail joint -0.9r, fattest ~0.70r at mid-body (the drawn belly bulges to ~0.72r).
+const BODY_ELLIPSE = [0.05, 0.95, 0.70];
+// Tail fin, kept as its old circle (same as FISH_HIT[3]): a mouth that only clips the fin still counts
+const TAIL_HIT = [-1.3, 0.28];
 
 // ---------- Danger radar ----------
 // Fish big enough to eat the player, while still out of view, show up as a pulsing red glow at the screen edge

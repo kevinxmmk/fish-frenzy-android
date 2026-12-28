@@ -41,9 +41,9 @@
     '</div>' +
     '<div id="xboxButtons">' +
       '<button class="xbox-btn" id="xboxBtnY" title="Sembunyikan controller">Y<span class="xbox-sub">sembunyi</span></button>' +
-      '<button class="xbox-btn" id="xboxBtnX" title="Suara on/off">X<span class="xbox-sub">suara on</span></button>' +
-      '<button class="xbox-btn" id="xboxBtnB" title="Pause / lanjut">B<span class="xbox-sub">pause</span></button>' +
-      '<button class="xbox-btn" id="xboxBtnA" title="Dash (tahan)">A<span class="xbox-sub">dash</span></button>' +
+      '<button class="xbox-btn" id="xboxBtnX" title="Suara nyala/mati">X<span class="xbox-sub">suara nyala</span></button>' +
+      '<button class="xbox-btn" id="xboxBtnB" title="Jeda / lanjut">B<span class="xbox-sub">jeda</span></button>' +
+      '<button class="xbox-btn" id="xboxBtnA" title="Ngebut (tahan)">A<span class="xbox-sub">ngebut</span></button>' +
     '</div>';
   document.body.appendChild(pad);
 
@@ -209,7 +209,7 @@
   // ---------- Tombol X: suara on/off (lewat tombol game sendiri) ----------
   function updateSoundLabel() {
     var sub = btnX.querySelector('.xbox-sub');
-    if (sub) sub.textContent = (typeof soundOn !== 'undefined' && soundOn) ? 'suara on' : 'suara off';
+    if (sub) sub.textContent = (typeof soundOn !== 'undefined' && soundOn) ? 'suara nyala' : 'suara mati';
   }
   function toggleSound() {
     if (typeof soundOn === 'undefined') return;

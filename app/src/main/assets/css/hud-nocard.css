@@ -1,0 +1,36 @@
+/* Kanibal Fish — Wadah/panel HUD dihapus, isinya tetap.
+ *
+ * Klarifikasi final user soal panel HUD pojok:
+ *  - YANG DISIMPAN: tombol jeda, indikasi, bar tumbuh ke tahap
+ *    berikutnya, bar Ngebut (boost), bar Kedalaman (depth), FPS, koin.
+ *  - POJOK KIRI ATAS (#hud: "1.6 g · 6 cm", Burayak, Mudah) BIARIN
+ *    AJA, tidak diubah sama sekali.
+ *  - YANG DIHAPUS: item-nya aja — kartu/panel lebar yang membungkus
+ *    semua itu (kotak besar di pojok kanan dan kiri). Isinya tetap ada
+ *    tapi tanpa wadah lebar yang memakan layar: elemen-elemen kecil
+ *    yang melayang tanpa panel besar, bukan panel besar yang dihapus
+ *    beserta isinya.
+ *
+ * Maka file ini hanya menghapus wadah kartu #bars (pojok kanan atas):
+ * latar kaca, border, dan padding-nya. Semua isi #bars — label
+ * "Tumbuh ke tahap berikutnya" + 3 trek bar, label Ngebut/Kedalaman,
+ * FPS, tombol jeda, chip koin (#coinHud) — tetap tampil seperti
+ * semula, hanya saja melayang langsung di atas game dengan
+ * text-shadow dari styles.css (tanpa kotak besar di belakangnya).
+ * #hud (kiri atas) sengaja TIDAK disentuh file ini sama sekali.
+ *
+ * Murni CSS, dimuat TERAKHIR (setelah css/ui-modern.css) supaya
+ * aturan ini menang atas kartu kaca ui-modern. Tidak ada id/class
+ * yang dihapus, tidak ada JS yang diubah: updateHud() di ui/hud.js
+ * dan refreshCoinDisplays() di js/skins.js tetap jalan seperti biasa.
+ */
+
+/* ---------- Pojok kanan: #bars tanpa wadah kartu ---------- */
+#bars {
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  padding: 0;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}

@@ -25,7 +25,7 @@ function renderRecords() {
   recordsRow.hidden = !any;
   recordsEl.hidden = !any || showAbout;
   aboutEl.hidden = any && !showAbout;
-  aboutToggle.textContent = showAbout ? 'Show records' : 'Show description';
+  aboutToggle.textContent = showAbout ? 'Tampilkan rekor' : 'Tampilkan deskripsi';
 }
 aboutToggle.addEventListener('click', () => {
   showAbout = !showAbout;
@@ -36,11 +36,11 @@ let clearArmedT = 0;
 function disarmClear() {
   clearTimeout(clearArmedT);
   clearArmedT = 0;
-  clearBtn.textContent = 'Clear records';
+  clearBtn.textContent = 'Hapus rekor';
 }
 clearBtn.addEventListener('click', () => {
   if (!clearArmedT) {
-    clearBtn.textContent = 'Press again to clear';
+    clearBtn.textContent = 'Tekan lagi untuk menghapus';
     clearArmedT = setTimeout(disarmClear, 3000);
     return;
   }
@@ -48,6 +48,6 @@ clearBtn.addEventListener('click', () => {
   clearRecords();
   showAbout = false;
   renderRecords();
-  showBanner('Records cleared');
+  showBanner('Rekor dihapus');
 });
 renderRecords();

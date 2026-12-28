@@ -4,3 +4,11 @@ app/build/
 local.properties
 *.iml
 .DS_Store
+
+# Keystore rilis dan turunannya tidak boleh masuk repo.
+*.jks
+*.keystore
+*.p12
+KANIBAL_KEYSTORE_BASE64.txt
+SHA256-FINGERPRINT.txt
+keystore-output/

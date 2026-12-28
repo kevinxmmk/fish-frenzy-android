@@ -1,0 +1,380 @@
+/* Kanibal Fish — UI Modern.
+ *
+ * Lapisan visual modern di atas semua CSS lama. File ini dimuat TERAKHIR
+ * (setelah styles.css, xbox-controller.css, mp.css, skins.css, layout.css,
+ * mystery.css, mati.css), jadi aturannya menimpa gaya lama tanpa mengubah
+ * satu pun id, class, posisi, atau logika JS.
+ *
+ * Bahasa desain: laut dalam + kaca (glass), tombol pil (rounded penuh),
+ * gradasi biru laut, bayangan lembut, animasi tekan yang halus.
+ * Hanya visual (CSS) — gameplay, mabar, skin, chat, mystery box, dan
+ * custom layout tidak disentuh. Posisi kontrol custom layout pemain
+ * tetap dihormati (tidak ada aturan position/transform di sini yang
+ * menyentuh #xboxStick / #xboxButtons).
+ */
+
+/* ---------- Token desain ---------- */
+:root {
+  --ui-radius-pill: 999px;
+  --ui-radius-card: 18px;
+  --ui-radius-panel: 20px;
+  --ui-primary: linear-gradient(180deg, #4fc3f7 0%, #29b6f6 55%, #0288d1 100%);
+  --ui-primary-glow: 0 6px 18px rgba(2, 136, 209, 0.45);
+  --ui-green: linear-gradient(180deg, #43c465 0%, #0a7d3b 100%);
+  --ui-green-glow: 0 6px 18px rgba(10, 125, 59, 0.45);
+  --ui-glass: rgba(255, 255, 255, 0.10);
+  --ui-glass-strong: rgba(6, 52, 80, 0.72);
+  --ui-border: 1px solid rgba(255, 255, 255, 0.22);
+  --ui-shadow-card: 0 10px 28px rgba(0, 0, 0, 0.45);
+  --ui-press: scale(0.96);
+  --ui-ease: 0.15s ease;
+}
+
+/* Tipografi kontrol konsisten (tombol/input/select mewarisi font game). */
+button, input, select { font-family: inherit; }
+
+/* ---------- Tombol utama (menu, jeda, game over, Raja Laut) ---------- */
+#overlay .btn {
+  background: var(--ui-primary);
+  color: #04283d;
+  border: none;
+  border-radius: var(--ui-radius-pill);
+  box-shadow: var(--ui-primary-glow), inset 0 1px 0 rgba(255, 255, 255, 0.45);
+  transition: transform var(--ui-ease), box-shadow var(--ui-ease), filter var(--ui-ease);
+}
+#overlay .btn:hover { filter: brightness(1.08); }
+#overlay .btn:active { transform: var(--ui-press) translateY(1px); box-shadow: 0 3px 10px rgba(2, 136, 209, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.45); }
+
+/* Tombol default (pilihan yang sedang aktif, mis. kesulitan Sedang):
+   cincin putih lembut, bukan outline kaku. */
+#overlay .btn.default {
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.85), var(--ui-primary-glow), inset 0 1px 0 rgba(255, 255, 255, 0.45);
+}
+/* Fokus keyboard/DPAD tetap terlihat jelas (navigasi panah di menu). */
+#overlay .btn:focus-visible {
+  outline: 2px solid #b3e5fc;
+  outline-offset: 3px;
+}
+
+/* Tombol sekunder: kaca, bukan kotak abu-abu datar. */
+#overlay .btn.secondary {
+  background: var(--ui-glass);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  color: #fff;
+  border: var(--ui-border);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.3);
+}
+#overlay .btn.secondary:hover { background: rgba(255, 255, 255, 0.18); filter: none; }
+#overlay .btn.secondary:active { box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3); }
+
+/* ---------- Baris pengaturan (Grafik / Suara / Backsound): pil kaca ---------- */
+#overlay .graphicsRow {
+  background: rgba(0, 0, 0, 0.30);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: var(--ui-radius-pill);
+  padding: 6px 8px 6px 14px;
+  gap: 6px;
+}
+#overlay .btn.toggle {
+  background: transparent;
+  color: #fff;
+  border: none;
+  border-radius: var(--ui-radius-pill);
+  box-shadow: none;
+  padding: 8px 16px;
+}
+#overlay .btn.toggle:hover { background: rgba(255, 255, 255, 0.14); filter: none; }
+#overlay .btn.toggle.active {
+  background: var(--ui-primary);
+  color: #04283d;
+  box-shadow: 0 4px 14px rgba(41, 182, 246, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.45);
+}
+#overlay .btn.toggle:focus-visible { outline: 2px solid #b3e5fc; outline-offset: 2px; }
+
+/* ---------- Judul menu: teks gradasi laut ---------- */
+#overlay h1:not(.kingTitle) {
+  background: linear-gradient(180deg, #ffffff 15%, #b3e5fc 55%, #4fc3f7 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  text-shadow: none;
+  filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.7));
+}
+/* Overlay menu: vignette laut, bukan hitam datar. */
+#overlay {
+  background: radial-gradient(120% 90% at 50% 0%, rgba(10, 80, 110, 0.62), rgba(0, 0, 0, 0.58) 75%);
+}
+
+/* ---------- HUD: kartu kaca ---------- */
+#hud {
+  background: rgba(2, 20, 32, 0.45);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 16px;
+  padding: 8px 14px;
+}
+#bars {
+  background: rgba(2, 20, 32, 0.45);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 16px;
+  padding: 10px 12px;
+}
+/* Bar progres: trek kaca + ujung membulat. */
+.barBg {
+  background: rgba(255, 255, 255, 0.14);
+  border: none;
+  border-radius: var(--ui-radius-pill);
+  height: 10px;
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.5);
+}
+.barFill { border-radius: var(--ui-radius-pill); }
+
+/* ---------- Tombol jeda + toggle Xbox: lingkaran kaca ---------- */
+#pauseBtn {
+  background: rgba(2, 20, 32, 0.5);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.4);
+  transition: transform var(--ui-ease), background var(--ui-ease);
+}
+#pauseBtn:hover { background: rgba(2, 20, 32, 0.7); }
+#pauseBtn:active { transform: scale(0.9); }
+#pauseBtn:focus-visible { outline: 2px solid #b3e5fc; outline-offset: 2px; }
+#xboxToggle {
+  background: rgba(2, 20, 32, 0.5);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.4);
+}
+#xboxToggle:active { transform: scale(0.9); }
+#xboxToggle:focus-visible { outline: 2px solid #b3e5fc; outline-offset: 2px; }
+
+/* ---------- Tabel rekor: kartu kaca ---------- */
+#records table {
+  background: rgba(2, 20, 32, 0.45);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 14px;
+  overflow: hidden;
+}
+
+/* ---------- Tombol Mabar (.mp-btn): pil gradasi + tekan halus ---------- */
+.mp-btn {
+  background: var(--ui-green);
+  border: none;
+  border-radius: var(--ui-radius-pill);
+  box-shadow: var(--ui-green-glow), inset 0 1px 0 rgba(255, 255, 255, 0.4);
+  transition: transform var(--ui-ease), box-shadow var(--ui-ease), filter var(--ui-ease);
+}
+.mp-btn:hover { filter: brightness(1.08); }
+.mp-btn:active { transform: var(--ui-press) translateY(1px); box-shadow: 0 3px 10px rgba(10, 125, 59, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.4); }
+.mp-btn:disabled { transform: none; box-shadow: none; }
+.mp-btn:focus-visible { outline: 2px solid #b3e5fc; outline-offset: 2px; }
+.mp-btn-start { background: var(--ui-primary); box-shadow: var(--ui-primary-glow), inset 0 1px 0 rgba(255, 255, 255, 0.45); }
+.mp-btn-small { padding: 6px 12px; }
+.mp-btn-diff { background: var(--ui-glass); border: var(--ui-border); box-shadow: none; }
+.mp-btn-diff:hover { background: rgba(255, 255, 255, 0.18); filter: none; }
+.mp-btn-diff.active {
+  background: var(--ui-primary);
+  border: none;
+  box-shadow: var(--ui-primary-glow), inset 0 1px 0 rgba(255, 255, 255, 0.45);
+  color: #04283d;
+}
+
+/* ---------- Input & select: kaca membulat + cincin fokus ---------- */
+.mp-select, .mp-input {
+  background: rgba(255, 255, 255, 0.10);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  border-radius: 14px;
+  transition: border-color var(--ui-ease), box-shadow var(--ui-ease);
+}
+.mp-select:focus, .mp-input:focus {
+  outline: none;
+  border-color: #4fc3f7;
+  box-shadow: 0 0 0 3px rgba(79, 195, 247, 0.35);
+}
+
+/* ---------- Panel layar penuh (lobby, toko skin, layar akhir): gradasi laut ---------- */
+#mpLobby, #skinShop, #mpEnd {
+  background: radial-gradient(100% 80% at 50% 0%, #0a4a6b 0%, rgba(4, 40, 61, 0.97) 60%);
+  animation: ui-panel-in 0.25s ease-out;
+}
+.mp-h {
+  background: linear-gradient(180deg, #ffffff 15%, #b3e5fc 55%, #4fc3f7 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.7));
+}
+@keyframes ui-panel-in { from { opacity: 0; } to { opacity: 1; } }
+
+/* ---------- Slot pemain (lobby): kartu kaca ---------- */
+.mp-slot {
+  background: rgba(255, 255, 255, 0.08);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 14px;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.3);
+  transition: transform var(--ui-ease), border-color var(--ui-ease);
+}
+.mp-slot:hover { transform: translateY(-1px); border-color: rgba(255, 255, 255, 0.35); }
+
+/* ---------- Papan skor + minimap: kartu kaca mengambang ---------- */
+#mpBoard {
+  background: rgba(4, 32, 50, 0.72);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 16px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+}
+#mpMinimapWrap {
+  background: rgba(4, 32, 50, 0.72);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 16px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+}
+#mpMinimap { border-radius: 10px; }
+
+/* ---------- Chat: kartu kaca + gelembung pesan ---------- */
+#mpChat {
+  background: rgba(4, 32, 50, 0.92);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: var(--ui-radius-panel);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
+  animation: ui-panel-in 0.25s ease-out;
+}
+.mp-chat-head {
+  background: linear-gradient(90deg, rgba(2, 119, 182, 0.55), rgba(0, 0, 0, 0.15));
+  border-radius: 19px 19px 0 0;
+}
+.mp-chat-msg {
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 12px;
+  padding: 6px 9px;
+  margin-right: 32px;
+}
+.mp-chat-self.mp-chat-msg {
+  background: rgba(41, 182, 246, 0.20);
+  border-color: rgba(79, 195, 247, 0.35);
+  margin-left: 32px;
+  margin-right: 0;
+}
+.mp-chat-badge {
+  border-radius: var(--ui-radius-pill);
+  box-shadow: 0 0 0 2px rgba(4, 32, 50, 0.9);
+}
+
+/* ---------- Toko skin: kartu kaca + tombol beli pil ---------- */
+.skin-card {
+  background: rgba(255, 255, 255, 0.08);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 16px;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.3);
+  transition: transform var(--ui-ease), border-color var(--ui-ease), box-shadow var(--ui-ease);
+}
+.skin-card:hover { transform: translateY(-2px); border-color: rgba(255, 255, 255, 0.35); }
+.skin-card.owned { border-color: rgba(102, 187, 106, 0.8); }
+.skin-card.equipped {
+  border-color: #ffd54f;
+  box-shadow: 0 0 0 2px rgba(255, 213, 79, 0.5), 0 0 22px rgba(255, 213, 79, 0.25);
+}
+.skin-preview { border-radius: 12px; }
+.skin-buy-btn {
+  background: var(--ui-green);
+  border: none;
+  border-radius: var(--ui-radius-pill);
+  box-shadow: var(--ui-green-glow), inset 0 1px 0 rgba(255, 255, 255, 0.4);
+  transition: transform var(--ui-ease), box-shadow var(--ui-ease), filter var(--ui-ease);
+}
+.skin-buy-btn:hover { filter: brightness(1.08); }
+.skin-buy-btn:active { transform: var(--ui-press) translateY(1px); }
+.skin-buy-btn:disabled { transform: none; box-shadow: none; }
+.skin-buy-btn:focus-visible { outline: 2px solid #b3e5fc; outline-offset: 2px; }
+/* Chip koin: emas gradasi, teks gelap — langsung kebaca sebagai koin. */
+.coin-chip {
+  background: linear-gradient(180deg, #ffe082 0%, #ffb300 100%);
+  color: #3e2723;
+  border: none;
+  border-radius: var(--ui-radius-pill);
+  box-shadow: 0 4px 14px rgba(255, 179, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.6);
+}
+.skin-effect { border-radius: 10px; }
+
+/* ---------- Editor layout: kartu kaca mengambang ---------- */
+#layoutEditor {
+  background: rgba(4, 32, 50, 0.92);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: var(--ui-radius-panel);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
+  animation: ui-panel-in 0.25s ease-out;
+}
+.layout-grip { box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.5); }
+
+/* ---------- Tombol senjata (Mystery Box): pil + kilau atas ---------- */
+.item-btn {
+  border-radius: var(--ui-radius-pill);
+  background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.28), rgba(255, 255, 255, 0) 55%);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+  transition: transform 0.1s ease, box-shadow var(--ui-ease), filter var(--ui-ease), opacity var(--ui-ease);
+}
+.item-btn:hover { filter: brightness(1.1); }
+.item-btn:active { transform: scale(0.93); }
+.item-btn:focus-visible { outline: 2px solid #b3e5fc; outline-offset: 2px; }
+
+/* ---------- Slider (volume backsound, ukuran layout): modern ---------- */
+input[type="range"] {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 6px;
+  border-radius: var(--ui-radius-pill);
+  background: rgba(255, 255, 255, 0.22);
+  outline-offset: 4px;
+  cursor: pointer;
+}
+input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: #fff;
+  border: none;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5), inset 0 -2px 4px rgba(0, 0, 0, 0.15);
+}
+input[type="range"]::-moz-range-thumb {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: #fff;
+  border: none;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5);
+}
+input[type="range"]:focus-visible { outline: 2px solid #b3e5fc; }
+
+/* ---------- Gerakan dikurangi: matikan animasi/transisi ---------- */
+@media (prefers-reduced-motion: reduce) {
+  #mpLobby, #skinShop, #mpEnd, #mpChat, #layoutEditor { animation: none; }
+  #overlay .btn, .mp-btn, .skin-buy-btn, .item-btn, #pauseBtn, #xboxToggle,
+  .skin-card, .mp-slot, .mp-select, .mp-input { transition: none; }
+}

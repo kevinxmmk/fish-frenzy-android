@@ -1,0 +1,19 @@
+/* Ledekan kematian (mati kegigit) di layar game over — Fish Frenzy.
+ * Hanya tampil kalau penyebab kematian = dimakan ikan lain; penyebab lain
+ * (misal ditangkap camar) menyembunyikan elemen ini. */
+
+#gameOverRoast {
+  font-size: 30px;
+  font-weight: 900;
+  line-height: 1.15;
+  color: #ffd54f;
+  text-shadow: 0 2px 0 #7f0000, 0 0 18px rgba(255, 213, 79, 0.55);
+  margin: 10px 0 4px;
+  text-transform: uppercase;
+  animation: roast-pop 0.45s ease-out;
+}
+
+@keyframes roast-pop {
+  from { transform: scale(0.7); opacity: 0; }
+  to { transform: scale(1); opacity: 1; }
+}

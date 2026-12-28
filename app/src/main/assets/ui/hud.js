@@ -24,7 +24,7 @@ function updateHud() {
   const growFrac = clamp((player.r - prevMax) / (stageTop - prevMax), 0, 1);
   hud.growBar.style.width = (growFrac * 100) + '%';
   hud.growLabel.textContent =
-    player.r >= MAX_R ? 'Maximum size' : stage.maxR === Infinity ? 'Growth to max size' : 'Growth to next stage';
+    player.r >= MAX_R ? 'Ukuran maksimal' : stage.maxR === Infinity ? 'Tumbuh ke ukuran maksimal' : 'Tumbuh ke tahap berikutnya';
   hud.boostBar.style.width = (player.boost / difficulty.boostMax * 100) + '%';
   hud.depthBar.style.width = (depthFrac(player.y) * 100) + '%';
 }

@@ -58,13 +58,14 @@ function playerCollisions(dt) {
       if (hit === 'eaten') {
         queueGrowth(b.r * b.r * difficulty.meal);
         featherBurst(b.x, b.y);
+        eatRing(b.x, b.y, b.r * 1.2, 'rgba(255,255,255,0.9)');
         birds.splice(i, 1);
       } else if (hit === 'scared') {
         featherBurst(b.x, b.y, 5);
       } else if (hit === 'caught') {
         player.alive = false;
         player.caught = true;
-        return 'A seagull got you!';
+        return 'Seekor burung camar menangkapmu!';
       }
     }
   }
@@ -75,6 +76,7 @@ function playerCollisions(dt) {
     if (circlesHitPoint(pm, f.x, f.y, f.r * FOOD_AURA)) {
       queueGrowth(f.r * f.r, player, true);
       burst(f.x, f.y, f.color, 6, 60);
+      eatRing(f.x, f.y, f.r * 3, 'rgba(255,255,255,0.85)');
       foods.splice(i, 1);
       GameEvents.emit('eat', { fish: player, what: 'food' });
     }
@@ -86,6 +88,7 @@ function playerCollisions(dt) {
     if (circlesHitPoint(pm, s.x, s.y, s.r)) {
       queueGrowth(STAR_MEAL, player, false, true);
       burst(s.x, s.y, s.color, 12, 120);
+      eatRing(s.x, s.y, s.r * 1.2, s.color);
       starfish.splice(i, 1);
       GameEvents.emit('eat', { fish: player, what: 'starfish' });
     }
@@ -99,17 +102,19 @@ function playerCollisions(dt) {
     // cheap bounding check before the exact shape test (tail reaches ~1.6r behind the center)
     if (dist(player.x, player.y, n.x, n.y) > (player.r + n.r) * 1.7) continue;
     if (player.r > n.r * EAT_MARGIN) {
-      if (circlesOverlap(pm, fishCircles(n.x, n.y, n.r, n.heading))) {
+      if (mouthHitsFish(pm[0], n)) {
         queueGrowth(n.r * n.r * difficulty.meal, player, false, true);
         burst(n.x, n.y, '#ff8a65', 14, 140);
+        eatRing(n.x, n.y, n.r * 0.8, '#ff8a65');
         npcs.splice(i, 1);
         GameEvents.emit('eat', { fish: player, what: 'fish' });
       }
     } else if (n.r > player.r * EAT_MARGIN && player.invulnTimer <= 0) {
-      if (circlesOverlap([mouthCircle(n.x, n.y, n.r, n.heading)], pc)) {
+      // Same mouth-vs-body rule both ways: a predator's mouth ramming the player's flank eats the player
+      if (mouthHitsFish(mouthCircle(n.x, n.y, n.r, n.heading), player)) {
         burst(player.x, player.y, '#ef5350', 24, 200);
         player.alive = false;
-        return 'You got eaten!';
+        return 'Kamu dimakan!';
       }
     }
     // similar sizes just pass each other with no effect
@@ -124,6 +129,7 @@ function playerCollisions(dt) {
       if (fishHitsJelly(pm, j)) {
         queueGrowth(j.r * j.r * 0.3);
         burst(j.x, j.baseY, `hsl(${j.hue},90%,72%)`, 16, 140);
+        eatRing(j.x, j.baseY, j.r * 1.2, `hsl(${j.hue},90%,72%)`);
         jellies.splice(i, 1);
         GameEvents.emit('eat', { fish: player, what: 'jelly' });
       }

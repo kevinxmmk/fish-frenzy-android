@@ -18,6 +18,28 @@ function burst(x, y, color, count, spread) {
       r: rand(2, 4)
     });
   }
+  // a few white sparkles on top of the burst: slower, star-shaped in the renderer,
+  // so a meal reads as a little flash of light, not just coloured dust
+  const sparks = Math.min(4, Math.max(2, Math.round(count / 4)));
+  for (let i = 0; i < sparks; i++) {
+    const a = rand(0, Math.PI * 2);
+    const sp = rand(10, spread * 0.4);
+    particles.push({
+      x, y,
+      vx: Math.cos(a) * sp,
+      vy: Math.sin(a) * sp,
+      life: rand(0.4, 0.7),
+      maxLife: 0.7,
+      color: '#ffffff',
+      r: rand(2.5, 4),
+      spark: true
+    });
+  }
+}
+
+// ---------- Eat rings: a bright circle that expands and fades after a meal (render.js) ----------
+function eatRing(x, y, r, color) {
+  rings.push({ x, y, r: Math.max(10, r * 0.9), life: 0.45, maxLife: 0.45, color: color || 'rgba(255,255,255,0.9)' });
 }
 
 function spawnBubble(x, y, r) {
@@ -119,5 +141,9 @@ function updateEffects(dt) {
   for (let i = foams.length - 1; i >= 0; i--) {
     foams[i].life -= dt;
     if (foams[i].life <= 0) foams.splice(i, 1);
+  }
+  for (let i = rings.length - 1; i >= 0; i--) {
+    rings[i].life -= dt;
+    if (rings[i].life <= 0) rings.splice(i, 1);
   }
 }
